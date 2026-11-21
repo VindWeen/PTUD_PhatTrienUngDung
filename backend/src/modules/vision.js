@@ -1,14 +1,17 @@
 import config from '../config/env.js';
 import { extractSourceText } from './regulationSources.js';
+import { PoolProvider } from '../integrations/ai/providers/poolProvider.js';
 
 /**
  * Trích xuất thông tin bằng khen/chứng nhận từ buffer file ảnh/PDF bằng AI Vision
- * Hỗ trợ Groq Vision (llama-3.2-11b-vision-preview) và Google Gemini (gemini-1.5-flash).
+ * Hỗ trợ Groq Vision (llama-3.2-11b-vision-preview), Google Gemini (gemini-1.5-flash),
+ * và Cloudflare AI Pool cho tệp văn bản (DOCX / PDF có lớp văn bản).
  * Luôn fallback an toàn về chế độ nhập tay (success: true, fallback: true) nếu không có API key hoặc gặp sự cố.
  */
 export async function extractCertificateInfo({ buffer, mimetype = 'image/jpeg', originalname = '' }) {
   const groqKey = process.env.GROQ_API_KEY || config.GROQ_API_KEY;
   const geminiKey = process.env.GEMINI_API_KEY || config.GEMINI_API_KEY;
+  const hasPool = Boolean(config.AI_POOL_URL && config.AI_POOL_TOKEN);
 
   if (!buffer || buffer.length === 0) {
     return {
@@ -19,8 +22,8 @@ export async function extractCertificateInfo({ buffer, mimetype = 'image/jpeg', 
     };
   }
 
-  // 1. Kiểm tra API Key: Nếu không có cấu hình key -> fallback nhẹ nhàng ngay
-  if (!groqKey && !geminiKey) {
+  // 1. Kiểm tra API Key / AI Pool: Nếu không có cả key trực tiếp lẫn Pool -> fallback nhẹ nhàng ngay
+  if (!groqKey && !geminiKey && !hasPool) {
     return {
       success: true,
       data: null,
@@ -149,6 +152,37 @@ Trả về DUY NHẤT một chuỗi JSON hợp lệ không có markdown backtick
         }
       } catch (geminiErr) {
         console.warn('[AI Vision] Gemini vision extraction failed:', geminiErr.message);
+      }
+    }
+
+    // 3b. Thử gọi Cloudflare AI Pool cho tệp văn bản (DOCX hoặc PDF có lớp văn bản)
+    if (hasPool && (isDocx || mimetype === 'application/pdf')) {
+      try {
+        let poolText = documentText;
+        if (!poolText && mimetype === 'application/pdf') {
+          try { poolText = (await extractSourceText(buffer, mimetype)).slice(0, 15000); } catch { poolText = ''; }
+        }
+        if (poolText) {
+          const pool = new PoolProvider(config.AI_POOL_URL, config.AI_POOL_TOKEN, config.AI_POOL_MODE);
+          const poolPrompt = isDocx ? prompt : `${prompt}\nNội dung tài liệu:\n${poolText}`;
+          const response = await pool.complete({
+            prompt: poolPrompt.slice(0, 20000),
+            temperature: 0.1,
+            maxTokens: 1024,
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          const parsed = parseExtractedJson(response.content);
+          if (parsed) {
+            return {
+              success: true,
+              data: parsed,
+              fallback: false,
+              message: `Trích xuất thông tin thành công qua AI Pool (${response.provider}).`,
+            };
+          }
+        }
+      } catch (poolErr) {
+        console.warn('[AI Vision] AI Pool extraction failed:', poolErr.message);
       }
     }
 

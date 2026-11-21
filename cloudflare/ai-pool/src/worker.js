@@ -69,10 +69,12 @@ export class KeyPool {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), Math.min(8000, Math.max(1, deadline - Date.now())));
       try {
+        const model = this.env[PROVIDERS[provider].model];
+        const extra = provider === 'groq' && String(model).includes('gpt-oss') ? { reasoning_effort: 'low' } : {};
         const upstream = await fetch(PROVIDERS[provider].url, {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${entry.key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...payload, model: this.env[PROVIDERS[provider].model], stream: false }),
+          body: JSON.stringify({ ...payload, ...extra, model, stream: false }),
           signal: controller.signal,
         });
         if (upstream.ok) {
@@ -136,7 +138,7 @@ export default {
         const { done, value } = await reader.read();
         if (done) break;
         length += value.length;
-        if (length > 65_536) {
+        if (length > 262_144) {
           await reader.cancel();
           return json({ error: { code: 'REQUEST_TOO_LARGE' } }, 413);
         }
@@ -150,9 +152,9 @@ export default {
       catch { return json({ error: { code: 'INVALID_JSON' } }, 400); }
       const pool = input?.pool || 'auto';
       if (!['groq', 'openrouter', 'auto'].includes(pool) || !Array.isArray(input?.messages) || !input.messages.length ||
-          input.stream === true || (input.max_tokens !== undefined && (!Number.isInteger(input.max_tokens) || input.max_tokens < 1 || input.max_tokens > 2048)) ||
+          input.stream === true || (input.max_tokens !== undefined && (!Number.isInteger(input.max_tokens) || input.max_tokens < 1 || input.max_tokens > 16384)) ||
           (input.temperature !== undefined && (typeof input.temperature !== 'number' || input.temperature < 0 || input.temperature > 2))) {
-        return json({ error: { code: 'INVALID_REQUEST', message: 'Use pool groq/openrouter/auto, nonempty messages, stream false, max_tokens 1..2048, temperature 0..2.' } }, 400);
+        return json({ error: { code: 'INVALID_REQUEST', message: 'Use pool groq/openrouter/auto, nonempty messages, stream false, max_tokens 1..16384, temperature 0..2.' } }, 400);
       }
       // Models are server-controlled so auto fallback always uses the matching provider's model.
       if (!env.GROQ_MODEL || !(env.OPENROUTER_MODEL === 'openrouter/free' || env.OPENROUTER_MODEL?.endsWith(':free'))) {

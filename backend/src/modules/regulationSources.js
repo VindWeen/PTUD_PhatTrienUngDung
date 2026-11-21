@@ -82,7 +82,7 @@ export function validateSuggestions(raw, text) {
   if (JSON.stringify(raw).length > 200000) throw new ValidationError('Đề xuất AI quá lớn.');
   const result = suggestionSchema.safeParse(raw);
   if (!result.success) throw new ValidationError('AI trả đề xuất không đúng cấu trúc; hãy thử lại hoặc nhập thủ công.',Object.fromEntries(result.error.issues.map(issue=>[issue.path.join('.'),issue.message])));
-  const normalized = value => value.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const normalized = value => value.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
   const source = normalized(text);
   if (result.data.criteria.some(item => !source.includes(normalized(item.source_quote)))) throw new ValidationError('AI đưa căn cứ không có trong văn bản nguồn; đề xuất đã bị từ chối.');
   if (new Set(result.data.criteria.map(item => item.code)).size !== result.data.criteria.length) throw new ValidationError('AI trả mã tiêu chí trùng nhau.');
@@ -92,6 +92,28 @@ export function splitSourceForAI(text,maxBytes=30000) {
   const chunks=[];let rest=text;
   while(Buffer.byteLength(rest,'utf8')>maxBytes){let low=1,high=Math.min(rest.length,maxBytes);while(low<high){const mid=Math.ceil((low+high)/2);if(Buffer.byteLength(rest.slice(0,mid),'utf8')<=maxBytes)low=mid;else high=mid-1;}let end=low;const boundary=Math.max(rest.lastIndexOf('\n',end),rest.lastIndexOf(' ',end));if(boundary>end/2)end=boundary;if(/[\uD800-\uDBFF]/.test(rest[end-1]))end--;chunks.push(rest.slice(0,end));rest=rest.slice(end);}
   if(rest.trim())chunks.push(rest);return chunks;
+}
+export function parseJsonObject(content) {
+  const cleaned = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try { return JSON.parse(cleaned); } catch {
+    const start = cleaned.indexOf('{');
+    if (start >= 0) {
+      let depth = 0, inString = false, escaped = false;
+      for (let i = start; i < cleaned.length; i++) {
+        const ch = cleaned[i];
+        if (inString) {
+          if (escaped) escaped = false;
+          else if (ch === '\\') escaped = true;
+          else if (ch === '"') inString = false;
+        } else {
+          if (ch === '"') inString = true;
+          else if (ch === '{') depth++;
+          else if (ch === '}' && --depth === 0) return JSON.parse(cleaned.slice(start, i + 1));
+        }
+      }
+    }
+    throw new SyntaxError('AI không trả về JSON hợp lệ.');
+  }
 }
 export async function proposeSourceCriteria(text,{provider:provided}={}) {
   if (!text?.trim()) throw new ValidationError('Cần trích xuất văn bản trước khi đề xuất.');
@@ -103,8 +125,7 @@ export async function proposeSourceCriteria(text,{provider:provided}={}) {
     const chunks=splitSourceForAI(text),results=[];let reported;
     for(const chunk of chunks){
     const response = await provider.complete({ prompt: `VĂN BẢN NGUỒN (chỉ đề xuất tối đa 8 tiêu chí trong đoạn này, không tự bổ sung điều kiện ngoài đoạn):\n${chunk}`, systemPrompt, temperature: 0, maxTokens: provider.isPool ? 2048 : 6000, signal: AbortSignal.timeout(config.AI_TIMEOUT_MS) });
-    const content = response.content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-    results.push(validateSuggestions(JSON.parse(content),chunk));reported=response;
+    results.push(validateSuggestions(parseJsonObject(response.content),chunk));reported=response;
     }
     const criteria=results.flatMap((r,index)=>r.criteria.map(c=>({...c,code:chunks.length>1?('P'+(index+1)+'-'+c.code).slice(0,80):c.code})));
     if(criteria.length>100)throw new ValidationError('Đề xuất vượt 100 tiêu chí; hãy kiểm tra và nhập theo từng phần.');
@@ -112,6 +133,8 @@ export async function proposeSourceCriteria(text,{provider:provided}={}) {
     return {...validateSuggestions({criteria,applicability:types.length?{person_types:types}:{},manual_review:[...new Set(results.flatMap(r=>r.manual_review)),...(chunks.length>1?['Kiểm tra các điều kiện áp dụng và tham chiếu giữa các phần của văn bản trước khi công bố.']:[])],unsupported:[...new Set(results.flatMap(r=>r.unsupported))]},text),provider:reported.provider||provider.name,model:reported.model,requiresReview:true};
   } catch (error) {
     if (error instanceof ValidationError) throw error;
+    console.error('[AI_PROPOSE_ERROR]', error?.code || error?.name, error?.message);
+    if (error instanceof AppError) throw error;
     throw new AppError('AI không khả dụng hoặc phản hồi không hợp lệ; hãy thử lại hoặc nhập thủ công.', 503, 'AI_UNAVAILABLE');
   }
 }

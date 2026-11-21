@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import Modal from '../components/common/VaultDialog';
 import VaultTabs from '../components/common/VaultTabs';
 import NumberedPagination from '../components/common/NumberedPagination';
-import { Plus, FileArchive } from 'lucide-react';
+import { Plus, FileArchive, Sparkles } from 'lucide-react';
 import { api, array, saveBlob } from '../services/vaultApi';
 import { useLoad } from '../hooks/useLoad';
 import { Page } from '../components/common/VaultPage';
@@ -369,6 +369,8 @@ export function Discovery() {
   const [createdGoals, setCreatedGoals] = useState({});
   const [creatingGoal, setCreatingGoal] = useState(null);
   const [downloading, setDownloading] = useState(null);
+  const [directResults, setDirectResults] = useState({});
+  const [directBusy, setDirectBusy] = useState(false);
   const selectAll = useRef(null);
   const detailHeading = useRef(null);
   const listHeading = useRef(null);
@@ -473,6 +475,23 @@ export function Discovery() {
     finally { setCreatingGoal(null); }
   }
 
+  async function evaluateDirect(item, itemKey) {
+    if (!item || directBusy) return;
+    setDirectBusy(true);
+    setError(null);
+    try {
+      const data = await api('/ai/evaluations/direct', 'POST', {
+        regulation_version_id: Number(item.regulation_version_id),
+        evaluation_date: date,
+        ...(item.adoption_id ? { adoption_id: Number(item.adoption_id) } : {}),
+      });
+      setDirectResults(previous => ({ ...previous, [itemKey]: data }));
+    } catch (err) { setError(err); }
+    finally { setDirectBusy(false); }
+  }
+
+  const directResult = key ? directResults[key] : null;
+
   return <Page title="Đối chiếu quy chế" description="Xem tiêu chí và kiểm tra hồ sơ theo ngày đối chiếu."
     actions={<>
       {personalVisible && <Field label="Ngày đối chiếu"><input className={input} type="date" value={date} disabled={busy} onChange={event => setDay(event.target.value)} /></Field>}
@@ -537,9 +556,38 @@ export function Discovery() {
           }}>Về danh sách quy chế</button>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h2 id="assessment-detail-heading" className="min-w-0 break-words text-lg font-bold" ref={detailHeading} tabIndex={-1}>{active?.name || 'Chi tiết đối chiếu'}</h2>
-            {summary && <button type="button" className={secondary} onClick={() => setHistoryPage(1)}>Lịch sử chạy ({summary.history_count})</button>}
+            <div className="flex flex-wrap gap-2">
+              {active && <button type="button" className={secondary} disabled={directBusy || busy} onClick={() => evaluateDirect(active, key)}>
+                <Sparkles size={16} /> {directBusy ? 'AI đang đọc hồ sơ…' : 'AI đọc & đánh giá'}
+              </button>}
+              {summary && <button type="button" className={secondary} onClick={() => setHistoryPage(1)}>Lịch sử chạy ({summary.history_count})</button>}
+            </div>
           </div>
           <ErrorMessage error={error} />
+          {directResult && <div className="mt-4 rounded-xl border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-800 dark:bg-teal-950/30">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="flex items-center gap-1.5 text-sm text-teal-900 dark:text-teal-200"><Sparkles size={15} /> Đánh giá trực tiếp từ AI (tham khảo)</strong>
+              <AssessmentBadge run={directResult} />
+            </div>
+            <p className="mt-2 text-sm">{directResult.summary}</p>
+            <p className="vault-meta mt-1">Nguồn: {directResult.source_mode === 'SOURCE_DOCUMENT' ? 'Văn bản quy chế gốc' : 'Tóm tắt tiêu chí'} · {directResult.achievements_evaluated} thành tích · {directResult.provider} ({directResult.model})</p>
+            {!!directResult.matched_achievements?.length && <div className="mt-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Thành tích phù hợp</p>
+              <ul className="mt-1 space-y-1 text-sm">{directResult.matched_achievements.map((m, idx) => <li key={idx}><strong>{m.title}</strong>: {m.reason}</li>)}</ul>
+            </div>}
+            {!!directResult.criteria_assessment?.length && <div className="mt-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Phân tích từng điều khoản</p>
+              <ul className="mt-1 space-y-1.5 text-sm">{directResult.criteria_assessment.map((c, idx) => <li key={idx}>
+                <span className="font-medium">{c.criterion_title}</span> — <span className="font-semibold">{conclusionLabel(c.status)}</span>
+                {c.evidence_from_achievements && <span className="vault-meta block">Minh chứng: {c.evidence_from_achievements}</span>}
+                {c.gap && <span className="block text-amber-800 dark:text-amber-300">Còn thiếu: {c.gap}</span>}
+              </li>)}</ul>
+            </div>}
+            {!!directResult.missing_or_next_steps?.length && <div className="mt-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Gợi ý bước tiếp theo</p>
+              <ul className="mt-1 list-disc pl-5 text-sm">{directResult.missing_or_next_steps.map((step, idx) => <li key={idx}>{step}</li>)}</ul>
+            </div>}
+          </div>}
           {!active ? <p className="vault-meta mt-3">Tiêu chí và kết quả sẽ hiện ở đây khi có quy chế để xem.</p> :
             <Load state={runId ? result : details}>
               {runId && !run || !runId && !version ? <p role="status" className="vault-meta mt-3">Đang tải chi tiết…</p> : <>

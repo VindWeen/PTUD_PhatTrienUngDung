@@ -37,8 +37,14 @@ export class PoolProvider extends AiProvider {
         throw new AiRateLimitError(Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 60);
       }
       if (!response.ok) {
-        await response.body?.cancel();
-        throw new AiProviderUnavailableError(this.name, `Worker trả HTTP ${response.status}; kiểm tra token, pool và model trên Cloudflare`);
+        let errDetail = '';
+        try {
+          const errJson = await response.json();
+          if (errJson?.error?.code) {
+            errDetail = ` (${errJson.error.code}${errJson.error.provider ? `/${errJson.error.provider}` : ''}${errJson.error.model ? `:${errJson.error.model}` : ''})`;
+          }
+        } catch { /* ignore non-JSON error body */ }
+        throw new AiProviderUnavailableError(this.name, `Worker trả HTTP ${response.status}${errDetail}; kiểm tra token, pool và model trên Cloudflare`);
       }
       let data;
       try { data = await response.json(); }

@@ -6,6 +6,7 @@ import { query, withTransaction, body, id, route, ok, parseJson, insertId, one, 
 import { ForbiddenError, ValidationError, NotFoundError } from '../utils/errors.js';
 import { canManageRegulation, authorizeRegulation, canReadVersion, canUseVersion, listAccessiblePinnedContexts, isRetiredDemoRegulation } from './regulationAccess.js';
 import { ruleSchema, applicabilitySchema, aggregationSchema, evaluateVersion } from './intelligenceEvaluator.js';
+import { evaluateDirectWithAI } from './aiDirectEvaluator.js';
 
 const router=Router();
 router.use(authenticate);
@@ -110,6 +111,35 @@ async function runDetail(req,key,db=query){const run=await one('SELECT r.*,d.nam
  const snap=parseJson(run.input_snapshot_json);const current=await inputSnapshot(run.subject_user_id,db);const {input_snapshot_json,...safe}=run;const results=(await db('SELECT * FROM app.criterion_results WHERE run_id=$1 ORDER BY id',[key])).rows.map(r=>{const {criterion_snapshot_json,missing_details_json,...rest}=r;return {...rest,criterion:parseJson(criterion_snapshot_json),missing_details:parseJson(missing_details_json)};});return {...safe,context:snap.context??null,results,stale:snap.input_hash!==hash(current)};}
 const assessmentSchema=z.object({regulation_version_id:num,evaluation_date:date.optional(),adoption_id:num.optional()}).strict();
 router.post('/ai/evaluations/structured',route(async(req,res)=>{const b=body(assessmentSchema,req);const key=await withTransaction(async({query:db,client})=>{let org=null,selected=null;if(b.adoption_id){const contexts=await listAccessiblePinnedContexts(actor(req),db);const context=contexts.find(c=>Number(c.adoption_id)===b.adoption_id&&Number(c.regulation_version_id)===b.regulation_version_id);if(!context)throw new ForbiddenError();org=context.member_organization_id??context.organization_id??null;selected=context;}return runAssessment(req,actor(req),b.regulation_version_id,b.evaluation_date??today(),null,org,db,client,selected);});ok(res,await runDetail(req,key),201);}));
+router.post('/ai/evaluations/direct',route(async(req,res)=>{
+  const b=body(assessmentSchema,req);
+  const subject=actor(req);
+  let org=null;
+  if(b.adoption_id){
+    const contexts=await listAccessiblePinnedContexts(subject);
+    const context=contexts.find(c=>Number(c.adoption_id)===b.adoption_id&&Number(c.regulation_version_id)===b.regulation_version_id);
+    if(!context)throw new ForbiddenError('Phiên bản chưa được tiếp nhận trong phạm vi khám.');
+    org=context.member_organization_id??context.organization_id??null;
+  }
+  if(!await canUseVersion(subject,b.regulation_version_id,query,org))throw new ForbiddenError('Phiên bản chưa được tiếp nhận trong phạm vi khám.');
+  const v=await one('SELECT v.*,d.name AS regulation_name,d.description AS regulation_description FROM app.regulation_versions v JOIN app.regulations d ON d.id=v.regulation_id WHERE v.id=$1',[b.regulation_version_id]);
+  if(v.publication_status!=='PUBLISHED')throw new ValidationError('Chỉ đánh giá theo phiên bản đã công bố.');
+  const src=(await query("SELECT extracted_text FROM app.regulation_source_files WHERE regulation_version_id=$1 AND extraction_status='EXTRACTED'",[b.regulation_version_id])).rows[0];
+  const criteria=(await query('SELECT title,description,source_reference FROM app.criteria WHERE regulation_version_id=$1 ORDER BY sort_order,id',[b.regulation_version_id])).rows;
+  const input=await inputSnapshot(subject);
+  const types=(await query('SELECT id,name FROM app.achievement_types')).rows;
+  const typeNames=new Map(types.map(t=>[Number(t.id),t.name]));
+  const achievements=input.achievements.map(a=>({...a,type_name:typeNames.get(Number(a.achievement_type_id))||null}));
+  const result=await evaluateDirectWithAI({
+    profile:input.profile,
+    achievements,
+    regulation:{name:v.regulation_name,description:v.regulation_description,version_label:v.version_label},
+    regulationText:src?.extracted_text||'',
+    criteria,
+    evaluationDate:b.evaluation_date??today(),
+  });
+  ok(res,result);
+}));
 router.get('/ai/evaluations/structured',route(async(req,res)=>{const {page,pageSize,offset}=pageParams(req);const keys=(await query('SELECT id FROM app.assessment_runs WHERE subject_user_id=$1 ORDER BY id DESC OFFSET $2 ROWS FETCH NEXT $3 ROWS ONLY',[actor(req),offset,pageSize])).rows;const items=[];for(const r of keys)items.push(await runDetail(req,r.id));ok(res,{items,page,pageSize});}));
 router.get('/ai/evaluations/structured/latest',route(async(req,res)=>{
   const {rows}=await query(`

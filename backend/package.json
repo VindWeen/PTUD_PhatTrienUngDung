@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "test": "node --test ../database/sqlserver/runner.test.mjs src/modules/intelligence.test.js tests/v2-identity-grants.test.js tests/fileName.test.js tests/regulationSources.test.js tests/ai-pool.test.js",
+    "test": "node --test ../database/sqlserver/runner.test.mjs src/modules/intelligence.test.js tests/v2-identity-grants.test.js tests/fileName.test.js tests/regulationSources.test.js tests/ai-pool.test.js tests/aiDirectEvaluator.test.js",
     "test:sqlserver": "node --test --test-concurrency=1 ../database/sqlserver/schema.integration.test.mjs tests/v2-identity.test.js src/modules/intelligence.integration.js tests/v2-api.integration.js tests/v2-journey.integration.js src/modules/regulationAccess.integration.js tests/v2-regulations.integration.js tests/sourceTranscription.integration.js",
     "test:api": "node --test --test-concurrency=1 tests/v2-api.integration.js",
     "test:db": "node --test --test-concurrency=1 ../database/sqlserver/schema.integration.test.mjs",
