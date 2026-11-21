@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/common/VaultDialog';
+import CvDocument from '../components/cv/CvDocument';
 import { ExternalLink, FileDown, Check, Copy, QrCode } from 'lucide-react';
 import { api, array, saveBlob } from '../services/vaultApi';
 import { useCollection } from '../hooks/useCollection';
@@ -394,7 +395,6 @@ export function Cv({ embedded = false }) {
 function CvLivePreview({ form, achievements }) {
   const { user } = useAuth();
   const chosen = achievements.filter(item => (form.selectedAchievementIds || []).map(String).includes(String(item.id)));
-  const templateClass = `cv-template-${String(form.templateId || 'Modern').toLowerCase()}`;
 
   return (
     <aside className="cv-preview">
@@ -406,39 +406,19 @@ function CvLivePreview({ form, achievements }) {
         <span className="cv-preview-badge">{form.templateId || 'Modern'}</span>
       </div>
 
-      <div className={`cv-preview-paper ${templateClass}`}>
-        <h1 className="cv-preview-name">{user?.fullName || 'Họ và tên'}</h1>
-        <p className="cv-preview-headline">{form.headline || 'Tiêu đề nghề nghiệp / Chuyên môn'}</p>
-
-        {/* Contact snippet */}
-        {(form.showEmail || form.showPhone) && (
-          <div className="cv-preview-contact">
-            {form.showEmail && user?.email && <span>✉ {user.email}</span>}
-            {form.showPhone && form.contact?.phone && <span>☎ {form.contact.phone}</span>}
-          </div>
-        )}
-
-        {form.bio && (
-          <p className="cv-preview-bio">{form.bio}</p>
-        )}
-
-        <h3>Thành tích & Dấu mốc</h3>
-        {chosen.length ? (
-          <div className="space-y-2">
-            {chosen.map(item => (
-              <div className="cv-preview-item" key={item.id}>
-                <strong>{item.title}</strong>
-                <span>{[item.typeName, item.recognitionYear || String(item.achievedAt).slice(0, 4)].filter(Boolean).join(' · ')}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="cv-preview-muted">Chọn các thành tích bên trái để hiển thị tại đây.</p>
-        )}
-      </div>
+      <CvDocument
+        fullName={user?.fullName || 'Họ và tên'}
+        headline={form.headline || 'Tiêu đề nghề nghiệp / Chuyên môn'}
+        bio={form.bio}
+        templateId={form.templateId || 'Modern'}
+        email={form.showEmail ? user?.email : ''}
+        phone={form.showPhone ? form.contact?.phone : ''}
+        achievements={chosen}
+        compact
+      />
 
       <p className="cv-preview-note">
-        Chỉ những thành tích đã tích chọn và thông tin được cấp phép mới xuất hiện trên CV công khai.
+        Chỉ những thành tích đã tích chọn và thông tin được cấp phép mới xuất hiện trên CV công khai. Không lộ tệp minh chứng gốc.
       </p>
     </aside>
   );

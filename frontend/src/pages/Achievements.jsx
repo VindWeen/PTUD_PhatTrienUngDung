@@ -553,6 +553,9 @@ export function Achievements() {
           </section>}
 
           <fieldset disabled={blocked} className="space-y-4 min-w-0">
+            <div className="rounded-lg border border-teal-200 bg-teal-50/70 p-3 text-xs text-teal-900 dark:border-teal-800 dark:bg-teal-950/30 dark:text-teal-200">
+              <strong>Mẹo nhập nhanh để đối chiếu quy chế:</strong> Chọn đúng <strong>Loại thành tích</strong> (ví dụ: Bài báo khoa học, Giảng dạy, Giải thưởng) để hệ thống hiện đúng các ô như <em>Số tiết</em>, <em>Số giờ</em>, <em>% đóng góp</em>. Nếu có file minh chứng, hãy tải lên ở khung trên để AI tự điền sẵn.
+            </div>
             <section className="achievement-section">
               <h3 className="font-semibold">Thông tin cơ bản</h3>
               <Field label={aiLabel('title', 'Tên thành tích *')}><input required maxLength={300} className={input} value={form.title} onChange={event => edit('title', event.target.value)} /></Field>

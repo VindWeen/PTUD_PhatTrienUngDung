@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Modal from '../components/common/VaultDialog';
 import NumberedPagination from '../components/common/NumberedPagination';
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
@@ -188,7 +188,7 @@ export function Goals() {
                               {item.title}
                             </button>
                             <span className="block text-[11px] text-slate-400 mt-0.5">
-                              {item.source_result_id ? 'Tạo từ khoảng trống quy chế AI' : 'Mục tiêu định mức cá nhân'}
+                              {item.source_result_id ? 'Tự động đồng bộ từ kho thành tích' : 'Mục tiêu định mức cá nhân'}
                             </span>
                           </td>
                           <td className="text-xs">
@@ -337,6 +337,19 @@ export function Goals() {
                   style={{ width: `${Math.min(100, Math.max(0, Number(detail.completion_percent) || 0))}%` }}
                 />
               </div>
+
+              {detail.source_result_id && (
+                <p className="text-xs text-teal-800 dark:text-teal-300">
+                  Tiến độ mục tiêu này tự động tăng/giảm khi bạn thêm, sửa hoặc xóa thành tích phù hợp trong kho.
+                </p>
+              )}
+
+              {detail.source_result_id && Number(detail.completion_percent) >= 100 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+                  <span><strong>Đã đủ tiến độ 100%!</strong> Hãy kiểm tra lại danh hiệu để xác nhận đạt và xuất hồ sơ minh chứng (.zip).</span>
+                  <Link className={button} to="/me/ai-forecast">Đối chiếu lại ngay <ArrowRight size={14} /></Link>
+                </div>
+              )}
 
               {/* Form cập nhật số lượng tiến độ */}
               <form

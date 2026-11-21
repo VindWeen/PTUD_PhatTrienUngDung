@@ -1,41 +1,41 @@
 import React from 'react';
 import { useParams } from 'react-router-dom';
+import { Printer } from 'lucide-react';
 import { useLoad } from '../hooks/useLoad';
-import { Empty, Load } from '../components/common/VaultPrimitives';
+import { Load } from '../components/common/VaultPrimitives';
+import CvDocument from '../components/cv/CvDocument';
 
 export function PublicCv() {
-  const { slug } = useParams(), state = useLoad(`/public/cv/${encodeURIComponent(slug)}`);
+  const { slug } = useParams();
+  const state = useLoad(`/public/cv/${encodeURIComponent(slug)}`);
+
   return (
-    <main className="public-cv min-h-screen bg-slate-50 p-5 sm:p-10 text-slate-800">
-      <div className={`mx-auto max-w-3xl bg-white p-6 sm:p-10 ${
-        state.data?.templateId === "Academic"
-          ? "font-serif border-t-8 border-slate-800"
-          : state.data?.templateId === "Minimalist"
-          ? "border border-slate-200"
-          : "rounded-xl shadow-lg border-t-8 border-teal-700"
-      }`}>
-        <Load state={state}>
-          <h1 className="text-3xl font-bold">{state.data?.contact?.fullName || 'CV cá nhân'}</h1>
-          <p className="mt-2 text-lg text-teal-700 font-semibold">{state.data?.headline}</p>
-          <p className="mt-4 whitespace-pre-wrap text-sm text-slate-600 leading-relaxed">{state.data?.bio}</p>
-          {(state.data?.contact?.email || state.data?.contact?.phone) && (
-            <div className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500 space-y-1">
-              {state.data?.contact?.email && <p>Email: {state.data.contact.email}</p>}
-              {state.data?.contact?.phone && <p>Điện thoại: {state.data.contact.phone}</p>}
-            </div>
+    <main className="public-cv min-h-screen bg-slate-100 p-4 sm:p-8 text-slate-800 print:bg-white print:p-0">
+      <div className="mx-auto max-w-4xl space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+          <span className="text-xs font-medium text-slate-500">CV công khai · Chỉ hiển thị thông tin đã được chủ sở hữu cho phép</span>
+          {state.data && (
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Printer size={14} /> In / Lưu PDF
+            </button>
           )}
-          <h2 className="mt-8 text-xl font-bold border-b border-slate-200 pb-2">Thành tích & Dấu mốc</h2>
-          {!state.data?.achievements?.length ? (
-            <Empty>Chưa có thành tích được chia sẻ.</Empty>
-          ) : (
-            <div className="space-y-3 mt-4">
-              {state.data.achievements.map(item => (
-                <div key={item.id || item.achievementId} className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                  <p className="font-bold text-sm text-slate-800">{item.title}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">{[item.type, item.recognitionYear].filter(Boolean).join(' · ')}</p>
-                </div>
-              ))}
-            </div>
+        </div>
+
+        <Load state={state}>
+          {state.data && (
+            <CvDocument
+              fullName={state.data.contact?.fullName || 'CV cá nhân'}
+              headline={state.data.headline}
+              bio={state.data.bio}
+              templateId={state.data.templateId}
+              email={state.data.contact?.email}
+              phone={state.data.contact?.phone}
+              achievements={state.data.achievements || []}
+            />
           )}
         </Load>
       </div>

@@ -1,6 +1,7 @@
 import React, { Fragment, useCallback, useEffect, useState } from 'react';
 import VaultModal from '../components/common/VaultDialog';
 import { formatRegulationOperator } from './regulationRule';
+import { deduplicateAssessmentContexts } from './assessmentSelection';
 import RegulationRuleDescription from './RegulationRuleDescription';
 import VaultTabs from '../components/common/VaultTabs';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -290,10 +291,15 @@ function RegulationCriterionForm({ kind, item, catalog, groups, onCancel, onSave
 function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
   const [version, setVersion] = useState(null);
   const [source, setSource] = useState(null);
+  const [sourceText, setSourceText] = useState('');
   const [file, setFile] = useState(null);
+  const [proposal, setProposal] = useState(null);
   const [preview, setPreview] = useState(null);
   const [configuration, setConfiguration] = useState(null);
   useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url); }, [preview]);
+  const extractedText = source?.extractedText ?? '';
+  const sourceId = source?.id;
+  useEffect(() => { setSourceText(extractedText); }, [sourceId, extractedText]);
 
   const load = useCallback(async () => {
     const v = await api(`/regulations/versions/${versionId}`);
@@ -329,6 +335,56 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
   const legalNotes = [...new Set(items(version.criteria).filter(criterion => criterion.provenance?.citations?.length)
     .map(criterion => criterion.provenance.note).filter(Boolean))];
   const run = (fn, msg) => action(async () => { await fn(); await load(); await refresh(); }, msg);
+  const sourceApi = `/regulations/versions/${versionId}/source`;
+
+  function uploadSource(event) {
+    event.preventDefault();
+    if (!file) return;
+    const form = new FormData();
+    form.append('file', file);
+    form.append('isDemo', String(version.source_kind === 'DEMO'));
+    if (version.issuing_authority) form.append('issuingAuthority', version.issuing_authority);
+    if (version.source_url) form.append('sourceUrl', version.source_url);
+    if (version.collected_at) form.append('collectedAt', new Date(version.collected_at).toISOString());
+    const inputFile = event.currentTarget.elements.namedItem('sourceFile');
+    run(async () => {
+      await api(sourceApi, 'POST', form);
+      setFile(null);
+      inputFile.value = '';
+      setProposal(null);
+      setPreview(null);
+    }, 'Đã tải văn bản nguồn.');
+  }
+
+  function extractSource() {
+    setProposal(null);
+    action(async () => {
+      try { await api(sourceApi + '/extract', 'POST', {}); }
+      finally { await load(); }
+    }, 'Đã trích xuất văn bản.');
+  }
+
+  function saveSourceText(event) {
+    event.preventDefault();
+    run(async () => {
+      await api(sourceApi + '/text', 'PATCH', { text: sourceText, confirmed: true });
+      setProposal(null);
+    }, 'Đã lưu nội dung văn bản.');
+  }
+
+  function proposeCriteria() {
+    setProposal(null);
+    run(async () => {
+      setProposal(await api(sourceApi + '/ai-propose', 'POST', {}));
+    }, 'Đã tạo đề xuất tiêu chí. Hãy đối chiếu với văn bản nguồn trước khi thêm.');
+  }
+
+  function addProposedCriterion({ source_quote, ...criterion }) {
+    run(() => api(`/regulations/versions/${versionId}/criteria`, 'POST', {
+      ...criterion,
+      provenance: { source_quote },
+    }), 'Đã thêm tiêu chí vào bản nháp.');
+  }
 
   async function download() {
     const blob = await api(`/regulations/versions/${versionId}/source/download`, 'GET', undefined, { responseType: 'blob' });
@@ -358,7 +414,7 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
     <div className="space-y-6">
       {draft && <div className="regulation-draft-banner">
         <div><strong>Đang xem bản nháp {version.version_label}</strong><p>Bước 2/2 · Thiết lập tiêu chí. Bản nháp chưa có hiệu lực đối chiếu.</p></div>
-        {doc.can_publish && <button type="button" className={button} disabled={!version.criteria?.length} onClick={() => confirmAction({
+        {doc.can_publish && <button type="button" className={button} disabled={!version.criteria?.length || Boolean(source && !version.ai_reviewed_at)} onClick={() => confirmAction({
           title: 'Công bố phiên bản',
           detail: doc.name + ' · ' + version.version_label + ' · Hiệu lực từ ' + formatDate(version.effective_from),
           impact: 'Nội dung phiên bản sẽ bị khóa sau khi công bố.',
@@ -405,6 +461,74 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
         ) : !citations.length && (
           <p className="text-xs text-slate-400 italic">Chưa đính kèm tệp văn bản PDF/DOCX cho phiên bản này.</p>
         )}
+        {editable && <div className="space-y-4 border-t border-slate-200 pt-4 dark:border-slate-700">
+          <form onSubmit={uploadSource} className="space-y-2">
+            <Field label="Tệp nguồn PDF hoặc DOCX (tối đa 20 MB)">
+              <input name="sourceFile" type="file" accept=".pdf,.docx" className={input}
+                onChange={event => setFile(event.target.files?.[0] ?? null)} />
+            </Field>
+            <button className={secondary} disabled={!file}><UploadCloud size={16} />{source ? 'Thay tệp nguồn' : 'Tải tệp nguồn'}</button>
+          </form>
+          {source && <>
+            {source.extractionError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{source.extractionError}</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={secondary} onClick={extractSource}>{source.extractedText ? 'Trích xuất lại văn bản' : 'Trích xuất văn bản'}</button>
+              <button type="button" className={button} disabled={source.extractionStatus !== 'EXTRACTED'} onClick={proposeCriteria}><Sparkles size={16} /> AI đề xuất tiêu chí</button>
+            </div>
+            <details>
+              <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Xem hoặc nhập nội dung văn bản</summary>
+              <form onSubmit={saveSourceText} className="space-y-2">
+                <Field label="Nội dung đã đối chiếu với tệp nguồn">
+                  <textarea required rows={6} maxLength={2000000} className={input} value={sourceText}
+                    onChange={event => setSourceText(event.target.value)} />
+                </Field>
+                <button className={secondary}>Lưu nội dung đã kiểm tra</button>
+              </form>
+            </details>
+            {proposal && String(proposal.sourceFileId) === String(source.id) && <section className="space-y-3" aria-label="Đề xuất tiêu chí của AI">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">Đề xuất tiêu chí của AI</h3>
+                {proposal.criteria.some(criterion => !version.criteria.some(saved => saved.code.toLowerCase() === criterion.code.toLowerCase())) && (
+                  <button type="button" className={button} onClick={() => run(async () => {
+                    for (const c of proposal.criteria) {
+                      if (version.criteria.some(saved => saved.code.toLowerCase() === c.code.toLowerCase())) continue;
+                      const { source_quote, ...rest } = c;
+                      await api('/regulations/versions/' + version.id + '/criteria', 'POST', { ...rest, provenance: { source_quote } });
+                    }
+                    await onRefresh?.();
+                  }, 'Đã thêm tất cả tiêu chí đề xuất vào bản nháp.')}>
+                    <Plus size={15} /> Thêm tất cả ({proposal.criteria.filter(c => !version.criteria.some(s => s.code.toLowerCase() === c.code.toLowerCase())).length})
+                  </button>
+                )}
+              </div>
+              {!proposal.criteria.length && <p className="vault-meta">AI chưa đề xuất được tiêu chí tự động từ văn bản này.</p>}
+              <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+                {proposal.criteria.map(criterion => {
+                  const exists = version.criteria.some(saved => saved.code.toLowerCase() === criterion.code.toLowerCase());
+                  return <li key={criterion.code} className="space-y-2 py-3">
+                    <h4 className="break-words font-semibold">{criterion.title}</h4>
+                    {criterion.description && <p className="break-words text-sm">{criterion.description}</p>}
+                    <p className="vault-meta break-words">{criterion.source_reference} · {criterion.is_required ? 'Bắt buộc' : 'Tùy chọn'}{criterion.is_exclusion ? ' · Điều kiện loại trừ' : ''}</p>
+                    <blockquote className="break-words border-l border-slate-300 pl-3 text-sm dark:border-slate-600">{criterion.source_quote}</blockquote>
+                    <RegulationRuleDescription rule={criterion.rule} catalog={catalog} />
+                    <button type="button" className={secondary} disabled={exists} onClick={() => addProposedCriterion(criterion)}>
+                      {exists ? 'Mã tiêu chí đã có' : 'Thêm vào bản nháp'}
+                    </button>
+                  </li>;
+                })}
+              </ul>
+              {proposal.manual_review.length > 0 && <div><h4 className="font-semibold">Cần xét thủ công</h4><ul className="list-disc space-y-1 pl-5 text-sm">{proposal.manual_review.map(note => <li key={note}>{note}</li>)}</ul></div>}
+              {proposal.unsupported.length > 0 && <div><h4 className="font-semibold">Chưa hỗ trợ tự động</h4><ul className="list-disc space-y-1 pl-5 text-sm">{proposal.unsupported.map(note => <li key={note}>{note}</li>)}</ul></div>}
+            </section>}
+            {version.ai_reviewed_at ? <p className="vault-meta">Đã xác nhận nguồn và tiêu chí.</p> : <>
+              <p className="vault-meta">Kiểm tra văn bản nguồn và các tiêu chí trong bản nháp trước khi xác nhận để công bố.</p>
+              <button type="button" className={secondary} disabled={source.extractionStatus !== 'EXTRACTED' || !version.criteria.length}
+                onClick={() => run(() => api(sourceApi + '/review', 'POST', { confirmed: true }), 'Đã xác nhận nguồn và tiêu chí.')}>
+                <ShieldCheck size={16} /> Xác nhận đã kiểm tra nguồn và tiêu chí
+              </button>
+            </>}
+          </>}
+        </div>}
       </div>
 
       <VaultModal open={!!preview} title={source?.originalFilename || 'Xem trước văn bản'} maxWidth="max-w-4xl"
@@ -538,7 +662,7 @@ export default function RegulationLibrary() {
       api('/achievements/catalogs')
     ]);
     setDocs(items(d));
-    setContexts(items(c));
+    setContexts(deduplicateAssessmentContexts(items(c)).map(([, ctx]) => ctx));
     setShares(items(s));
     setOrgs(items(o));
     setProfile(p || {});
@@ -1193,13 +1317,19 @@ export default function RegulationLibrary() {
               setCreatingDoc(false);
               openInspector(document.id, document.versions[0].id);
             }, 'Đã tạo quy chế và bản nháp đầu tiên.')}>
-            <p className="vault-meta">Bước 1/2 · Thông tin chung và phiên bản đầu tiên</p>
+            <div className="rounded-lg border border-teal-200 bg-teal-50/70 p-3 text-sm text-teal-900 dark:border-teal-800 dark:bg-teal-950/30 dark:text-teal-200">
+              <strong>Quy trình 3 bước dễ dùng:</strong> (1) Điền tên quy chế &amp; phạm vi áp dụng → (2) Tải file PDF/DOCX nghị định, thông tư lên để AI tự tách tiêu chí → (3) Kiểm tra lại bằng tiếng Việt và bấm Công bố.
+            </div>
             <Notice error={error} />
-            <Field label="Mã quy chế * (ví dụ: QC-NCKH-2026)">
-              <input required className={input} value={newDoc.code} onChange={e => setNewDoc({ ...newDoc, code: e.target.value })} placeholder="QC-NCKH-2026" />
-            </Field>
             <Field label="Tên quy chế *">
-              <input required className={input} value={newDoc.name} onChange={e => setNewDoc({ ...newDoc, name: e.target.value })} placeholder="Quy chế Đánh giá Nghiên cứu khoa học..." />
+              <input required className={input} value={newDoc.name} onChange={e => {
+                const name = e.target.value;
+                const autoCode = 'QC-' + name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32);
+                setNewDoc(prev => ({ ...prev, name, code: prev.codeTouched ? prev.code : (name.trim() ? autoCode : '') }));
+              }} placeholder="Ví dụ: Chiến sĩ thi đua cấp cơ sở 2026" />
+            </Field>
+            <Field label="Mã quy chế * (tự sinh theo tên, có thể sửa)">
+              <input required className={input} value={newDoc.code} onChange={e => setNewDoc({ ...newDoc, code: e.target.value, codeTouched: true })} placeholder="QC-CHIEN-SI-THI-DUA-2026" />
             </Field>
             <Field label="Chủ sở hữu ban hành">
               <select className={input} value={newDoc.owner_organization_id} onChange={e => setNewDoc({ ...newDoc, owner_organization_id: e.target.value })}>

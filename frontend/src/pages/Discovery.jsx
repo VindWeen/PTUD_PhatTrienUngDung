@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import RegulationRuleDescription from './RegulationRuleDescription';
-import { assessmentContexts, effective } from './assessmentSelection';
+import { deduplicateAssessmentContexts, effective } from './assessmentSelection';
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/common/VaultDialog';
 import VaultTabs from '../components/common/VaultTabs';
@@ -103,6 +103,7 @@ function OrganizationAssessment() {
   const { hasRole } = useAuth();
   const [organizationId, setOrganizationId] = useState('');
   const [includeChildren, setIncludeChildren] = useState(false);
+  const [unitFilter, setUnitFilter] = useState('');
   const [selectedPeople, setSelectedPeople] = useState([]);
   const [selectedRules, setSelectedRules] = useState([]);
   const [evaluationDate, setEvaluationDate] = useState(localDay);
@@ -136,7 +137,10 @@ function OrganizationAssessment() {
   const members = useLoad(organizationId ? '/organizations/' + organizationId + '/members?includeDescendants=' + includeChildren : null);
   const options = useLoad(organizationId ? '/organizations/units/' + organizationId + '/assessment-options' : null);
   const ready = Boolean(organizationId && !members.loading && !members.error && !options.loading && !options.error);
-  const people = new Map(array(members.data).map(person => [String(person.user_id), person]));
+  const memberList = array(members.data);
+  const subUnits = [...new Map(memberList.filter(p => p.organization_id && p.organization_name).map(p => [String(p.organization_id), { id: String(p.organization_id), name: p.organization_name }])).values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const filteredMembers = unitFilter ? memberList.filter(p => String(p.organization_id) === unitFilter) : memberList;
+  const people = new Map(filteredMembers.map(person => [String(person.user_id), person]));
   const rules = array(options.data).filter(version => effective(version, evaluationDate));
   const peopleIds = selectedPeople.filter(id => people.has(id));
   const chosen = rules.filter(rule => selectedRules.includes(String(rule.id)));
@@ -151,7 +155,19 @@ function OrganizationAssessment() {
     }
     grouped.get(id).runs.push(run);
   }
-  const rows = Array.from(grouped.values()).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const scoreRow = row => {
+    const met = row.runs.filter(r => r.conclusion === 'MET').length;
+    const avgPct = row.runs.length ? row.runs.reduce((s, r) => s + Number(r.completion_percent || 0), 0) / row.runs.length : 0;
+    return [met, avgPct];
+  };
+  const rows = Array.from(grouped.values()).map(row => ({
+    ...row,
+    runs: [...row.runs].sort((a, b) => (b.conclusion === 'MET' ? 1 : 0) - (a.conclusion === 'MET' ? 1 : 0) || Number(b.completion_percent || 0) - Number(a.completion_percent || 0)),
+  })).sort((a, b) => {
+    const [aMet, aPct] = scoreRow(a);
+    const [bMet, bPct] = scoreRow(b);
+    return (bMet - aMet) || (bPct - aPct) || a.name.localeCompare(b.name, 'vi');
+  });
   const passed = row => row.runs.some(run => run.conclusion === 'MET');
   const needsReview = row => row.runs.some(assessmentNeedsReview);
   const visible = rows.filter(row => (filter === 'all' || (filter === 'passed' ? passed(row) : needsReview(row)))
@@ -230,7 +246,7 @@ function OrganizationAssessment() {
         <fieldset disabled={busy || sending} className="mt-3 min-w-0">
           <div className="org-assessment-toolbar">
             <Field label="Đơn vị"><select className={input} value={organizationId} onChange={event => {
-              setOrganizationId(event.target.value); setIncludeChildren(false); setSelectedPeople([]); setSelectedRules([]); clearResults();
+              setOrganizationId(event.target.value); setIncludeChildren(false); setUnitFilter(''); setSelectedPeople([]); setSelectedRules([]); clearResults();
             }}><option value="">Chọn đơn vị</option>{manageable.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}</select></Field>
             <Field label="Ngày đối chiếu"><input type="date" className={input} value={evaluationDate} onChange={event => {
               const day = event.target.value || localDay();
@@ -240,8 +256,14 @@ function OrganizationAssessment() {
             }} /></Field>
             {organizationId && ['ASSESSMENTS_RUN', 'ASSESSMENTS_VIEW', 'MEMBERS_VIEW'].every(code => permitted(organizationId, code, true)) &&
               <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={includeChildren} onChange={event => {
-                setIncludeChildren(event.target.checked); setSelectedPeople([]); clearResults();
+                setIncludeChildren(event.target.checked); setUnitFilter(''); setSelectedPeople([]); clearResults();
               }} />Gồm đơn vị trực thuộc</label>}
+            {includeChildren && subUnits.length > 1 && <Field label="Lọc theo khoa / đơn vị con">
+              <select className={input} value={unitFilter} onChange={event => { setUnitFilter(event.target.value); setSelectedPeople([]); }}>
+                <option value="">Tất cả đơn vị ({subUnits.length})</option>
+                {subUnits.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+            </Field>}
           </div>
           <div className="org-assessment-toolbar mt-2">
             <AssessmentPicker key={'people:' + organizationId + ':' + includeChildren} label="Thành viên" disabled={!ready || busy}
@@ -276,8 +298,15 @@ function OrganizationAssessment() {
         <Field label="Tìm thành viên trong kết quả"><input type="search" className={input} value={search} onChange={event => {
           setSearch(event.target.value); setPage(1); setPicked([]);
         }} /></Field>
-        {notifyAllowed && <button type="button" className={button} disabled={busy || sending || !selectedRecipients.length}
-          onClick={() => startMessage(selectedRecipients)}>Gửi thông báo hàng loạt ({selectedRecipients.length})</button>}
+        {notifyAllowed && <div className="flex flex-wrap gap-2">
+          {rows.filter(r => passed(r) && !sent[r.id] && !r.runs.some(run => run.stale)).length > 0 &&
+            <button type="button" className={secondary} disabled={busy || sending}
+              onClick={() => startMessage(rows.filter(r => passed(r) && !sent[r.id] && !r.runs.some(run => run.stale)))}>
+              Gửi cho người đạt ({rows.filter(r => passed(r) && !sent[r.id] && !r.runs.some(run => run.stale)).length})
+            </button>}
+          <button type="button" className={button} disabled={busy || sending || !selectedRecipients.length}
+            onClick={() => startMessage(selectedRecipients)}>Gửi thông báo hàng loạt ({selectedRecipients.length})</button>
+        </div>}
       </div>
       {message && <p role="status" className="vault-meta">{message}</p>}
       {visible.length ? <div className="vault-table-wrap">
@@ -371,6 +400,7 @@ export function Discovery() {
   const [downloading, setDownloading] = useState(null);
   const [directResults, setDirectResults] = useState({});
   const [directBusy, setDirectBusy] = useState(false);
+  const [fallbackNotices, setFallbackNotices] = useState({});
   const selectAll = useRef(null);
   const detailHeading = useRef(null);
   const listHeading = useRef(null);
@@ -378,7 +408,7 @@ export function Discovery() {
   for (const [id, fresh] of Object.entries(freshSummaries)) {
     if (Number(fresh.id) > Number(summaries.get(id)?.id || 0)) summaries.set(id, fresh);
   }
-  const versions = assessmentContexts(array(docs.data)).filter(([, context]) => effective({ ...context, publication_status: 'PUBLISHED' }, date));
+  const versions = deduplicateAssessmentContexts(array(docs.data)).filter(([, context]) => effective({ ...context, publication_status: 'PUBLISHED' }, date));
   const selectedItems = versions.filter(([key]) => selected.includes(key));
   const linked = versions.find(([, item]) => String(item.regulation_version_id) === params.get('version')
     && (!params.get('adoption') || String(item.adoption_id) === params.get('adoption')));
@@ -392,9 +422,13 @@ export function Discovery() {
     ...(active.adoption_id ? { adoption: active.adoption_id } : {}),
     page: historyPage, pageSize: 10,
   }) : null);
+  const activeState = runId ? result : details;
   const run = String(result.data?.id) === String(runId) && result.data ? result.data : null;
   const version = String(details.data?.id) === String(active?.regulation_version_id) ? details.data : null;
-  const criteria = run ? array(run.results).map(row => ({ criterion: row.criterion, row })) : array(version?.criteria).map(criterion => ({ criterion }));
+  const displayRun = run || (runId && activeState.loading ? result.data : null);
+  const displayVersion = version || (!runId && activeState.loading ? details.data : null);
+  const criteria = displayRun ? array(displayRun.results).map(row => ({ criterion: row.criterion, row })) : array(displayVersion?.criteria).map(criterion => ({ criterion }));
+  const showInitialLoad = Boolean(activeState.error || (activeState.loading && !displayRun && !displayVersion));
   const personalVisible = !canCheckOrganization || scope === 'personal';
 
   useEffect(() => {
@@ -428,29 +462,41 @@ export function Discovery() {
     const total = previous + items.length;
     let completed = previous;
     let firstSuccess;
+    let usedRuleEngine = false;
     setBatch({ completed, total, failures: [] });
     try {
       for (const [id, item] of items) {
+        const payload = {
+          regulation_version_id: Number(item.regulation_version_id),
+          evaluation_date: date,
+          ...(item.adoption_id ? { adoption_id: Number(item.adoption_id) } : {}),
+        };
         try {
-          const completedRun = await api('/ai/evaluations/structured', 'POST', {
-            regulation_version_id: Number(item.regulation_version_id), evaluation_date: date,
-            ...(item.adoption_id ? { adoption_id: Number(item.adoption_id) } : {}),
-          });
-          setFreshSummaries(previous => ({ ...previous, [id]: {
-            ...completedRun, history_count: Number(summaries.get(id)?.history_count || 0) + 1,
-            criterion_count: array(completedRun.results).length, met_count: array(completedRun.results).filter(row => row.conclusion === 'MET').length,
-          } }));
+          const direct = await api('/ai/evaluations/direct', 'POST', payload);
+          setDirectResults(prev => ({ ...prev, [id]: direct }));
+          setFallbackNotices(prev => { const next = { ...prev }; delete next[id]; return next; });
           firstSuccess ??= id;
           completed++;
           setBatch({ completed, total, failures: [...failures] });
-        } catch (err) {
-          failures.push({ item: [id, item], error: err });
+        } catch (aiErr) {
+          try {
+            const completedRun = await api('/ai/evaluations/structured', 'POST', payload);
+            usedRuleEngine = true;
+            setFreshSummaries(prev => ({ ...prev, [id]: {
+              ...completedRun, history_count: Number(summaries.get(id)?.history_count || 0) + 1,
+              criterion_count: array(completedRun.results).length, met_count: array(completedRun.results).filter(row => row.conclusion === 'MET').length,
+            } }));
+            setFallbackNotices(prev => ({ ...prev, [id]: aiErr?.message || 'AI lỗi, đã tự động chuyển sang Rule Engine.' }));
+            firstSuccess ??= id;
+            completed++;
+            setBatch({ completed, total, failures: [...failures] });
+          } catch (ruleErr) {
+            failures.push({ item: [id, item], error: ruleErr });
+          }
         }
       }
-      if (firstSuccess) {
-        await latest.reload();
-        inspect(firstSuccess);
-      }
+      if (usedRuleEngine) await latest.reload();
+      if (firstSuccess) inspect(firstSuccess);
     } finally {
       setBatch({ completed, total, failures });
       setBusy(false);
@@ -519,9 +565,12 @@ export function Discovery() {
               <ul className="assessment-list">
                 {versions.map(([id, item]) => {
                   const last = summaries.get(id);
-                  const scopeLabel = item.context_type === 'ORGANIZATION'
-                    ? orgs.find(org => String(org.id) === String(item.organization_id))?.name || 'Tổ chức #' + item.organization_id
-                    : item.context_type === 'OWNER' ? 'Do tôi tạo' : 'Kho cá nhân';
+                  const formatSource = src => src.context_type === 'ORGANIZATION'
+                    ? orgs.find(org => String(org.id) === String(src.organization_id))?.name || 'Tổ chức #' + src.organization_id
+                    : src.context_type === 'OWNER' ? 'Do tôi tạo' : 'Kho cá nhân';
+                  const scopeLabel = item.merged_sources?.length > 1
+                    ? [...new Set(item.merged_sources.map(formatSource))].join(' + ')
+                    : formatSource(item);
                   return <li key={id} className="assessment-row" data-active={id === key}>
                     <label className="assessment-check" title={'Chọn để đối chiếu: ' + item.name}>
                       <input type="checkbox" className="accent-teal-700" aria-label={'Chọn ' + item.name + ' · ' + scopeLabel}
@@ -529,12 +578,19 @@ export function Discovery() {
                         onChange={event => setSelected(event.target.checked ? [...selected, id] : selected.filter(value => value !== id))} />
                     </label>
                     <button type="button" className="assessment-open" aria-current={id === key ? 'true' : undefined} onClick={() => inspect(id)}>
-                      <strong className="block break-words">{item.name}</strong>
-                      {id === key && <span className="assessment-view-label">Đang xem</span>}
+                      <span className="flex items-start justify-between gap-2">
+                        <strong className="min-w-0 break-words">{item.name}</strong>
+                        <span className="assessment-view-label shrink-0" style={{ visibility: id === key ? 'visible' : 'hidden' }} aria-hidden={id !== key}>Đang xem</span>
+                      </span>
                       <span className="vault-meta block">{item.code} · {item.version_label} · {scopeLabel}</span>
                       <span className="mt-2 flex flex-wrap items-center gap-2">
-                        {last ? <><AssessmentBadge run={last} /><span className="vault-meta">{last.met_count}/{last.criterion_count} đạt · Xét <DateText value={last.evaluation_date} /></span></>
-                          : <span className="vault-meta">{latest.loading ? 'Đang tải kết quả…' : latest.error ? 'Chưa tải được kết quả' : 'Chưa đối chiếu'}</span>}
+                        {directResults[id] ? <>
+                          <AssessmentBadge run={directResults[id]} />
+                          <span className="vault-meta">AI đọc trực tiếp · {array(directResults[id].criteria_assessment).filter(c => c.status === 'MET').length}/{array(directResults[id].criteria_assessment).length} điều khoản đạt</span>
+                        </> : last ? <>
+                          <AssessmentBadge run={last} />
+                          <span className="vault-meta">{last.met_count}/{last.criterion_count} đạt · Xét <DateText value={last.evaluation_date} />{fallbackNotices[id] ? ' · Dự phòng Rule Engine' : ''}</span>
+                        </> : <span className="vault-meta">{latest.loading ? 'Đang tải kết quả…' : latest.error ? 'Chưa tải được kết quả' : 'Chưa đối chiếu'}</span>}
                       </span>
                     </button>
                   </li>;
@@ -589,19 +645,20 @@ export function Discovery() {
             </div>}
           </div>}
           {!active ? <p className="vault-meta mt-3">Tiêu chí và kết quả sẽ hiện ở đây khi có quy chế để xem.</p> :
-            <Load state={runId ? result : details}>
-              {runId && !run || !runId && !version ? <p role="status" className="vault-meta mt-3">Đang tải chi tiết…</p> : <>
-              {run && <div className="assessment-run-header">
-                <AssessmentBadge run={run} />
-                <p className="vault-meta">Ngày xét <DateText value={run.evaluation_date} />{run.completed_at && ' · Chạy lúc ' + new Date(run.completed_at).toLocaleString('vi-VN')}</p>
-                {(String(run.evaluation_date).slice(0, 10) !== date || run.stale || previousRun?.key === key) && <p className="vault-meta">
-                  {run.stale ? 'Hồ sơ đã thay đổi. Hãy chạy lại để cập nhật kết quả.' : 'Đang hiển thị kết quả lần trước.'}
+            showInitialLoad ? <Load state={activeState}>{null}</Load> :
+            <div className={activeState.loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+              {!(displayRun || displayVersion) ? <p role="status" className="vault-meta mt-3">Đang tải chi tiết…</p> : <>
+              {displayRun && <div className="assessment-run-header">
+                <AssessmentBadge run={displayRun} />
+                <p className="vault-meta">Ngày xét <DateText value={displayRun.evaluation_date} />{displayRun.completed_at && ' · Chạy lúc ' + new Date(displayRun.completed_at).toLocaleString('vi-VN')}</p>
+                {(String(displayRun.evaluation_date).slice(0, 10) !== date || displayRun.stale || previousRun?.key === key) && <p className="vault-meta">
+                  {displayRun.stale ? 'Hồ sơ đã thay đổi. Hãy chạy lại để cập nhật kết quả.' : 'Đang hiển thị kết quả lần trước.'}
                   {previousRun?.key === key && <button type="button" className="ml-2 text-teal-700 underline dark:text-teal-300" onClick={() => setPreviousRun(null)}>Về kết quả mới nhất</button>}
                 </p>}
                 <button type="button" className={secondary} disabled={downloading !== null}
-                  onClick={() => download('/ai/export-dossier-zip', 'minh-chung.zip', { runId: run.id })}><FileArchive size={16} /> Tải minh chứng (ZIP)</button>
+                  onClick={() => download('/ai/export-dossier-zip', 'minh-chung.zip', { runId: displayRun.id })}><FileArchive size={16} /> Tải minh chứng (ZIP)</button>
               </div>}
-              <h3 className="mt-4 font-semibold">{run ? 'Kết quả từng tiêu chí' : 'Tiêu chí cần đạt'} ({run ? criteria.filter(({ row }) => row.conclusion === 'MET').length + '/' : ''}{criteria.length}{run ? ' đạt' : ''})</h3>
+              <h3 className="mt-4 font-semibold">{displayRun ? 'Kết quả từng tiêu chí' : 'Tiêu chí cần đạt'} ({displayRun ? criteria.filter(({ row }) => row.conclusion === 'MET').length + '/' : ''}{criteria.length}{displayRun ? ' đạt' : ''})</h3>
               {!criteria.length && <p className="vault-meta mt-2">Phiên bản này chưa có tiêu chí.</p>}
               <ul className="assessment-criteria">
                 {criteria.map(({ criterion, row }, index) => {
@@ -628,7 +685,7 @@ export function Discovery() {
                     {missing && !manualReview && <div className="mt-2 flex flex-wrap gap-2">
                       {canAdd && <Link className={secondary} to={'/achievements?' + addParams}><Plus size={15} /> Bổ sung thành tích</Link>}
                       {(row.conclusion === 'INSUFFICIENT_DATA' || needsLess || criterion?.is_exclusion) && <Link className={secondary} to="/achievements">Kiểm tra dữ liệu đã nhập</Link>}
-                      {!run.stale && row.conclusion === 'NOT_MET' && row.missing_details?.comparator === 'gte' && Number(row.missing_details?.remaining) > 0 && !criterion?.is_exclusion &&
+                      {!displayRun?.stale && row?.conclusion === 'NOT_MET' && row.missing_details?.comparator === 'gte' && Number(row.missing_details?.remaining) > 0 && !criterion?.is_exclusion &&
                         (createdGoals[row.id] ? <Link className={secondary} to={createdGoals[row.id] === true ? '/kpi' : '/kpi?goal=' + createdGoals[row.id]}>Xem mục tiêu</Link>
                           : <button type="button" className={secondary} disabled={creatingGoal !== null} onClick={() => createGoal(row)}>{creatingGoal === row.id ? 'Đang tạo…' : 'Tạo mục tiêu'}</button>)}
                     </div>}
@@ -636,7 +693,7 @@ export function Discovery() {
                 })}
               </ul>
               </>}
-            </Load>}
+            </div>}
         </section>
       </div>
       <Modal open={historyPage > 0} title="Lịch sử đối chiếu" subtitle={active?.name} onClose={() => setHistoryPage(0)}>

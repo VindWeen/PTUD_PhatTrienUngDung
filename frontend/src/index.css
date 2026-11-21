@@ -1695,7 +1695,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: #0f766e; }
 .assessment-view-label { color: var(--work-accent); font-size: .8125rem; font-weight: 650; }
 .assessment-workspace { display: grid; grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); align-items: start; gap: 16px; }
 .assessment-sidebar, .assessment-detail { min-width: 0; }
-.assessment-detail { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto; scroll-padding-block: 1rem; }
+html { scrollbar-gutter: stable; }
+.assessment-detail { min-height: 480px; scroll-padding-block: 1rem; }
 .assessment-back { display: none; }
 .assessment-toolbar { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px; }
 .assessment-list { border: 1px solid var(--work-line); border-radius: 10px; }

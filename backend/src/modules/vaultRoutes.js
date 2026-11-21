@@ -6,6 +6,7 @@ import { authenticate, authorizeOrg, hasGlobalRole } from './access.js';
 import { query, withTransaction, route, ok, id, body, parseJson, insertId, one, pageParams } from './shared.js';
 import { upload, validateFile, writeFile, discardFile, filePath } from './files.js';
 import { extractCertificateInfo } from './vision.js';
+import { syncAchievementLinkedKpis } from './kpiAutoSync.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../utils/errors.js';
 
 const router = Router();
@@ -80,6 +81,7 @@ router.post('/achievements', route(async(req,res)=>{
     const result=await insertId(client,'achievements','owner_user_id,title,description,achieved_at,achievement_type_id,issuer,level_code,attributes_json','$1,$2,$3,$4,$5,$6,$7,$8',[req.user.userId,d.title,d.description||null,d.achievedAt,d.achievementTypeId||null,d.issuer||null,d.levelCode||null,JSON.stringify(d.attributes||{})]);
     await audit(read,req.user.userId,'ACHIEVEMENT_CREATE','achievement',result);return result;
   });
+  await syncAchievementLinkedKpis(req.user.userId);
   return ok(res,achView(await ownAchievement(req.user.userId,key)),201);
 }));
 router.get('/achievements/:id', route(async(req,res)=>{
@@ -93,15 +95,21 @@ router.patch('/achievements/:id', route(async(req,res)=>{
     if(merged.achievementTypeId) await one('SELECT id FROM app.achievement_types WHERE id=$1 AND is_active=1',[merged.achievementTypeId],read);
     await read('UPDATE app.achievements SET title=$3,description=$4,achieved_at=$5,achievement_type_id=$6,issuer=$7,level_code=$8,attributes_json=$9,updated_at=SYSUTCDATETIME() WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL',[key,req.user.userId,merged.title,merged.description,merged.achievedAt,merged.achievementTypeId||null,merged.issuer,merged.levelCode,JSON.stringify(merged.attributes)]);
     await audit(read,req.user.userId,'ACHIEVEMENT_UPDATE','achievement',key);
-  });return ok(res,achView(await ownAchievement(req.user.userId,key)));
+  });
+  await syncAchievementLinkedKpis(req.user.userId);
+  return ok(res,achView(await ownAchievement(req.user.userId,key)));
 }));
 router.delete('/achievements/:id', route(async(req,res)=>{
   const key=id(req.params.id);await ownAchievement(req.user.userId,key);
-  await query('UPDATE app.achievements SET deleted_at=SYSUTCDATETIME(),updated_at=SYSUTCDATETIME() WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL',[key,req.user.userId]);return ok(res,{id:key});
+  await query('UPDATE app.achievements SET deleted_at=SYSUTCDATETIME(),updated_at=SYSUTCDATETIME() WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL',[key,req.user.userId]);
+  await syncAchievementLinkedKpis(req.user.userId);
+  return ok(res,{id:key});
 }));
 router.post('/achievements/:id/restore', route(async(req,res)=>{
   const key=id(req.params.id);await ownAchievement(req.user.userId,key,true);
-  await query('UPDATE app.achievements SET deleted_at=NULL,updated_at=SYSUTCDATETIME() WHERE id=$1 AND owner_user_id=$2',[key,req.user.userId]);return ok(res,achView(await ownAchievement(req.user.userId,key)));
+  await query('UPDATE app.achievements SET deleted_at=NULL,updated_at=SYSUTCDATETIME() WHERE id=$1 AND owner_user_id=$2',[key,req.user.userId]);
+  await syncAchievementLinkedKpis(req.user.userId);
+  return ok(res,achView(await ownAchievement(req.user.userId,key)));
 }));
 router.get('/achievements/:id/evidences', route(async(req,res)=>{
   const key=id(req.params.id);await ownAchievement(req.user.userId,key);
