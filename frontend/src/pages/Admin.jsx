@@ -131,12 +131,13 @@ export function Admin() {
 }
 
 function AchievementCatalog() {
-  const state = useLoad('/achievements/catalogs'), [code, setCode] = useState(''), [name, setName] = useState(''), [error, setError] = useState(null);
+  const state = useLoad('/achievements/catalogs'), [code, setCode] = useState(''), [name, setName] = useState(''), [codeTouched, setCodeTouched] = useState(false), [saving, setSaving] = useState(false), [notice, setNotice] = useState(''), [error, setError] = useState(null);
   return (
     <section className={panel}>
       <h2 className="font-bold text-lg mb-1">Danh mục loại thành tích</h2>
       <p className="text-xs text-slate-500 mb-3">Dùng để phân loại thành tích và cấu hình tiêu chí quy chế toàn trường.</p>
       <ErrorMessage error={error} />
+      {notice && <p role="status" className="mb-3 text-sm text-teal-700 dark:text-teal-300">{notice}</p>}
       <Load state={state}>
         {!(state.data?.achievementTypes || []).length ? (
           <Empty>Chưa có loại thành tích.</Empty>
@@ -147,11 +148,16 @@ function AchievementCatalog() {
           </table></div>
         )}
       </Load>
-      <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={async e => { e.preventDefault(); try { setError(null); await api('/achievements/catalogs', 'POST', { code, name }); setCode(''); setName(''); await state.reload(); } catch (err) { setError(err); } }}>
-        <Field label="Mã loại"><input required className={input} value={code} onChange={e => setCode(e.target.value)} placeholder="Ví dụ: SCIENTIFIC_PAPER" /></Field>
-        <Field label="Tên loại"><input required className={input} value={name} onChange={e => setName(e.target.value)} placeholder="Ví dụ: Bài báo khoa học quốc tế" /></Field>
+      <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={async e => { e.preventDefault(); if (saving) return; setSaving(true); setNotice(''); try { setError(null); await api('/achievements/catalogs', 'POST', { code, name }); setCode(''); setName(''); setCodeTouched(false); setNotice('Đã thêm loại thành tích mới.'); await state.reload(); } catch (err) { setError(err); } finally { setSaving(false); } }}>
+        <Field label="Tên loại *"><input required className={input} value={name} onChange={e => {
+          const val = e.target.value;
+          const autoCode = val.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 48);
+          setName(val);
+          if (!codeTouched) setCode(val.trim() ? autoCode : '');
+        }} placeholder="Ví dụ: Bài báo khoa học quốc tế" /></Field>
+        <Field label="Mã loại * (tự sinh theo tên, có thể sửa)"><input required className={input} value={code} onChange={e => { setCode(e.target.value); setCodeTouched(true); }} placeholder="Ví dụ: BAI_BAO_KHOA_HOC_QUOC_TE" /></Field>
         <div className="md:col-span-2 flex justify-end">
-          <button className={button}>Thêm loại thành tích</button>
+          <button className={button} disabled={saving}>{saving ? 'Đang thêm…' : 'Thêm loại thành tích'}</button>
         </div>
       </form>
     </section>

@@ -160,15 +160,8 @@ function VersionForm({ initial, onSubmit, onCancel, submitLabel = "Tạo bản n
       {/* Khu vực 2: Đối tượng áp dụng & Quy tắc kết hợp */}
       <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
         <h4 className="text-xs font-bold text-teal-700 dark:text-teal-400 uppercase tracking-wider">
-          2. Đối tượng & Cách kết hợp tiêu chí
+          2. Đối tượng áp dụng
         </h4>
-        <Field label="Cách kết hợp các tiêu chí bắt buộc">
-          <select className={input} value={form.aggregation.operator} onChange={e => update('aggregation', { ...form.aggregation, operator: e.target.value })}>
-            <option value="AND">Tất cả tiêu chí bắt buộc phải đạt (AND)</option>
-            <option value="OR">Ít nhất một tiêu chí bắt buộc đạt (OR)</option>
-          </select>
-        </Field>
-
         <div>
           <span className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
             Nhóm đối tượng áp dụng:
@@ -202,16 +195,29 @@ function VersionForm({ initial, onSubmit, onCancel, submitLabel = "Tạo bản n
           </div>
           <span className="text-[11px] text-slate-400 mt-1 block">Để trống nếu áp dụng chung cho mọi đối tượng.</span>
         </div>
+        <details className="pt-1">
+          <summary className="cursor-pointer text-xs font-semibold text-slate-600 dark:text-slate-300">Tùy chọn nâng cao (cách kết hợp &amp; ghi chú)</summary>
+          <div className="mt-3 space-y-3">
+            <Field label="Cách kết hợp các tiêu chí bắt buộc">
+              <select className={input} value={form.aggregation.operator} onChange={e => update('aggregation', { ...form.aggregation, operator: e.target.value })}>
+                <option value="AND">Đạt tất cả tiêu chí bắt buộc</option>
+                <option value="OR">Chỉ cần đạt ít nhất một tiêu chí bắt buộc</option>
+              </select>
+            </Field>
+          </div>
+        </details>
       </div>
 
       {/* Khu vực 3: Phạm vi điều khoản */}
-      <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-        <h4 className="text-xs font-bold text-teal-700 dark:text-teal-400 uppercase tracking-wider">
-          3. Ghi chú điều khoản (Tùy chọn)
-        </h4>
-        <Lines label="Điều khoản đã hỗ trợ tự động" value={form.coverage.automated} onChange={v => update('coverage', { ...form.coverage, automated: v })} />
-        <Lines label="Điều khoản cần kiểm tra thủ công" value={form.coverage.manual} onChange={v => update('coverage', { ...form.coverage, manual: v })} />
-      </div>
+      <details className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+        <summary className="cursor-pointer text-xs font-bold text-teal-700 dark:text-teal-400 uppercase tracking-wider">
+          3. Ghi chú điều khoản (Không bắt buộc)
+        </summary>
+        <div className="mt-3 space-y-3">
+          <Lines label="Điều khoản đã hỗ trợ tự động" value={form.coverage.automated} onChange={v => update('coverage', { ...form.coverage, automated: v })} />
+          <Lines label="Điều khoản cần kiểm tra thủ công" value={form.coverage.manual} onChange={v => update('coverage', { ...form.coverage, manual: v })} />
+        </div>
+      </details>
 
       <div className="flex justify-end gap-2 pt-2">
         {onCancel && (
@@ -253,8 +259,12 @@ function RegulationCriterionForm({ kind, item, catalog, groups, onCancel, onSave
   }}>
     <h3 className="font-bold">{item ? 'Sửa ' : 'Thêm '}{isGroup ? 'nhóm tiêu chí' : 'tiêu chí'}</h3>
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="Mã"><input required maxLength={80} className={input} value={form.code} onChange={event => update('code', event.target.value)} /></Field>
-      <Field label="Tên"><input required maxLength={300} className={input} value={form.title} onChange={event => update('title', event.target.value)} /></Field>
+      <Field label="Tên *"><input required maxLength={300} className={input} value={form.title} onChange={event => {
+        const val = event.target.value;
+        const auto = val.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 32);
+        setForm(current => ({ ...current, title: val, code: (item || current.codeTouched) ? current.code : (val.trim() ? auto : '') }));
+      }} /></Field>
+      <Field label="Mã * (tự sinh theo tên, có thể sửa)"><input required maxLength={80} className={input} value={form.code} onChange={event => setForm(current => ({ ...current, code: event.target.value, codeTouched: true }))} /></Field>
     </div>
     {isGroup ? <Field label="Điều kiện đạt nhóm"><select className={input} value={form.operator} onChange={event => update('operator', event.target.value)}>
       <option value="AND">Đạt tất cả</option><option value="OR">Đạt ít nhất một</option>
@@ -413,7 +423,15 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
   return (
     <div className="space-y-6">
       {draft && <div className="regulation-draft-banner">
-        <div><strong>Đang xem bản nháp {version.version_label}</strong><p>Bước 2/2 · Thiết lập tiêu chí. Bản nháp chưa có hiệu lực đối chiếu.</p></div>
+        <div>
+          <strong>Đang xem bản nháp {version.version_label}</strong>
+          <p>Bước 2/2 · Thiết lập tiêu chí. Bản nháp chưa có hiệu lực đối chiếu.</p>
+          {doc.can_publish && (!version.criteria?.length || Boolean(source && !version.ai_reviewed_at)) && (
+            <p className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">
+              {!version.criteria?.length ? 'Cần thêm ít nhất 1 tiêu chí trước khi công bố.' : 'Hãy bấm “Xác nhận đã kiểm tra nguồn và tiêu chí” ở cuối khung Văn bản nguồn bên trái để mở khóa nút Công bố.'}
+            </p>
+          )}
+        </div>
         {doc.can_publish && <button type="button" className={button} disabled={!version.criteria?.length || Boolean(source && !version.ai_reviewed_at)} onClick={() => confirmAction({
           title: 'Công bố phiên bản',
           detail: doc.name + ' · ' + version.version_label + ' · Hiệu lực từ ' + formatDate(version.effective_from),

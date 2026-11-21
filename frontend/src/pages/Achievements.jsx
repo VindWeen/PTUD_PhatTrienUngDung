@@ -595,6 +595,7 @@ export function Achievements() {
           </fieldset>
 
           <div className="achievement-form-actions">
+            {!!proposal.length && <p className="text-xs font-medium text-amber-700 dark:text-amber-300 w-full text-right">Hãy bấm “Áp dụng đề xuất” hoặc “Giữ dữ liệu hiện tại” ở mục kiểm tra AI phía trên trước khi lưu.</p>}
             <button type="button" className={secondary} disabled={blocked} onClick={() => {
               if (editing) { setShowForm(false); setPreview(null); setDrawerError(null); } else closeDrawer();
             }}>Hủy</button>

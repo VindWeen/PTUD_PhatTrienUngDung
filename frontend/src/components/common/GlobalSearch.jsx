@@ -15,9 +15,9 @@ const pages = [
 ];
 const sources = [
   { name: 'Thành tích', url: '/achievements', field: 'title', to: item => `/achievements?search=${encodeURIComponent(item.title)}`, serverSearch: true },
-  { name: 'Mục tiêu / KPI', url: '/kpi/goals', field: 'title', to: () => '/kpi', limited: true },
-  { name: 'Quy chế', url: '/regulations/documents', field: 'name', to: () => '/regulations', limited: true },
-  { name: 'Tổ chức', url: '/organizations', field: 'name', to: () => '/organizations' },
+  { name: 'Mục tiêu / KPI', url: '/kpi/goals', field: 'title', to: item => `/kpi?goal=${item.id}`, limited: true },
+  { name: 'Quy chế', url: '/regulations/documents', field: 'name', to: item => `/regulations/${item.id}`, limited: true },
+  { name: 'Tổ chức', url: '/organizations', field: 'name', to: item => `/organizations?organization=${item.id}` },
 ];
 
 export default function GlobalSearch() {

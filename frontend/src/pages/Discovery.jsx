@@ -273,7 +273,7 @@ function OrganizationAssessment() {
               items={rules.map(rule => ({ id: String(rule.id), label: rule.name, meta: rule.version_label }))}
               selected={chosen.map(rule => String(rule.id))} onChange={setSelectedRules} />
             <button type="button" className={button} disabled={!ready || busy || !peopleIds.length || peopleIds.length > 500 || !chosen.length} onClick={check}>
-              {busy ? 'Đang đối chiếu…' : 'Chạy đối chiếu (' + peopleIds.length * chosen.length + ')'}
+              {busy ? 'Đang đối chiếu…' : `Chạy đối chiếu (${peopleIds.length} người × ${chosen.length} quy chế)`}
             </button>
           </div>
           {peopleIds.length > 500 && <p className="vault-meta mt-2">Chọn tối đa 500 thành viên mỗi lượt.</p>}
@@ -471,28 +471,38 @@ export function Discovery() {
           evaluation_date: date,
           ...(item.adoption_id ? { adoption_id: Number(item.adoption_id) } : {}),
         };
+        let aiOk = false;
+        let ruleOk = false;
+        let lastErr = null;
         try {
           const direct = await api('/ai/evaluations/direct', 'POST', payload);
           setDirectResults(prev => ({ ...prev, [id]: direct }));
-          setFallbackNotices(prev => { const next = { ...prev }; delete next[id]; return next; });
+          aiOk = true;
+        } catch (aiErr) {
+          lastErr = aiErr;
+        }
+        try {
+          const completedRun = await api('/ai/evaluations/structured', 'POST', payload);
+          usedRuleEngine = true;
+          ruleOk = true;
+          setFreshSummaries(prev => ({ ...prev, [id]: {
+            ...completedRun, history_count: Number(summaries.get(id)?.history_count || 0) + 1,
+            criterion_count: array(completedRun.results).length, met_count: array(completedRun.results).filter(row => row.conclusion === 'MET').length,
+          } }));
+          if (!aiOk) {
+            setFallbackNotices(prev => ({ ...prev, [id]: 'Đã đối chiếu theo tiêu chí chuẩn.' }));
+          } else {
+            setFallbackNotices(prev => { const next = { ...prev }; delete next[id]; return next; });
+          }
+        } catch (ruleErr) {
+          lastErr = ruleErr;
+        }
+        if (aiOk || ruleOk) {
           firstSuccess ??= id;
           completed++;
           setBatch({ completed, total, failures: [...failures] });
-        } catch (aiErr) {
-          try {
-            const completedRun = await api('/ai/evaluations/structured', 'POST', payload);
-            usedRuleEngine = true;
-            setFreshSummaries(prev => ({ ...prev, [id]: {
-              ...completedRun, history_count: Number(summaries.get(id)?.history_count || 0) + 1,
-              criterion_count: array(completedRun.results).length, met_count: array(completedRun.results).filter(row => row.conclusion === 'MET').length,
-            } }));
-            setFallbackNotices(prev => ({ ...prev, [id]: aiErr?.message || 'AI lỗi, đã tự động chuyển sang Rule Engine.' }));
-            firstSuccess ??= id;
-            completed++;
-            setBatch({ completed, total, failures: [...failures] });
-          } catch (ruleErr) {
-            failures.push({ item: [id, item], error: ruleErr });
-          }
+        } else {
+          failures.push({ item: [id, item], error: lastErr });
         }
       }
       if (usedRuleEngine) await latest.reload();
@@ -589,7 +599,7 @@ export function Discovery() {
                           <span className="vault-meta">AI đọc trực tiếp · {array(directResults[id].criteria_assessment).filter(c => c.status === 'MET').length}/{array(directResults[id].criteria_assessment).length} điều khoản đạt</span>
                         </> : last ? <>
                           <AssessmentBadge run={last} />
-                          <span className="vault-meta">{last.met_count}/{last.criterion_count} đạt · Xét <DateText value={last.evaluation_date} />{fallbackNotices[id] ? ' · Dự phòng Rule Engine' : ''}</span>
+                          <span className="vault-meta">{last.met_count}/{last.criterion_count} đạt · Xét <DateText value={last.evaluation_date} />{fallbackNotices[id] ? ' · Đối chiếu tiêu chí chuẩn' : ''}</span>
                         </> : <span className="vault-meta">{latest.loading ? 'Đang tải kết quả…' : latest.error ? 'Chưa tải được kết quả' : 'Chưa đối chiếu'}</span>}
                       </span>
                     </button>
@@ -626,7 +636,7 @@ export function Discovery() {
               <AssessmentBadge run={directResult} />
             </div>
             <p className="mt-2 text-sm">{directResult.summary}</p>
-            <p className="vault-meta mt-1">Nguồn: {directResult.source_mode === 'SOURCE_DOCUMENT' ? 'Văn bản quy chế gốc' : 'Tóm tắt tiêu chí'} · {directResult.achievements_evaluated} thành tích · {directResult.provider} ({directResult.model})</p>
+            <p className="vault-meta mt-1">Nguồn: {directResult.source_mode === 'SOURCE_DOCUMENT' ? 'Văn bản quy chế gốc' : 'Tóm tắt tiêu chí'} · Đã xét {directResult.achievements_evaluated} thành tích</p>
             {!!directResult.matched_achievements?.length && <div className="mt-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Thành tích phù hợp</p>
               <ul className="mt-1 space-y-1 text-sm">{directResult.matched_achievements.map((m, idx) => <li key={idx}><strong>{m.title}</strong>: {m.reason}</li>)}</ul>

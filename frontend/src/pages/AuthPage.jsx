@@ -59,13 +59,20 @@ export default function AuthPage() {
     } catch (err) { setError(err.message || 'Không thể đăng ký tài khoản.'); }
     finally { setRegisterLoading(false); }
   };
-  const handleForgotPassword = async () => {
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const handleForgotPassword = async (event) => {
+    event?.preventDefault();
     setError(null); setSuccess(null);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Nhập email hợp lệ trước khi dùng quên mật khẩu.'); return;
+      setError('Vui lòng nhập địa chỉ email hợp lệ.'); return;
     }
     setResetLoading(true);
-    try { const result = await authApi.requestPasswordReset(email.trim()); setPassword(''); setSuccess(result.data?.message || result.message || 'Nếu email tồn tại, hướng dẫn khôi phục sẽ được gửi.'); }
+    try {
+      const result = await authApi.requestPasswordReset(email.trim());
+      setPassword('');
+      setForgotOpen(false);
+      setSuccess(result.data?.message || result.message || 'Nếu email tồn tại, hướng dẫn khôi phục sẽ được gửi.');
+    }
     catch (err) { setError(err.message || 'Không thể gửi yêu cầu khôi phục mật khẩu.'); }
     finally { setResetLoading(false); }
   };
@@ -177,11 +184,36 @@ export default function AuthPage() {
 
         {/* --- Form Container --- */}
         <div className={`form-container ${isLogin ? 'login' : 'register'}`}>
-          <h1>{isLogin ? 'ĐĂNG NHẬP' : 'ĐĂNG KÝ'}</h1>
+          <h1>{forgotOpen ? 'QUÊN MẬT KHẨU' : isLogin ? 'ĐĂNG NHẬP' : 'ĐĂNG KÝ'}</h1>
           {error && <div role="alert" className="alert-box alert-error">{error}</div>}
-          {success && <div role="status" className="alert-box alert-success">{success}<button type="button" className="forgot-password-link" onClick={() => switchMode('login')}>Quay lại đăng nhập</button></div>}
+          {success && <div role="status" className="alert-box alert-success">{success}<button type="button" className="forgot-password-link" onClick={() => { setSuccess(null); setForgotOpen(false); switchMode('login'); }}>Quay lại đăng nhập</button></div>}
 
-          {!success && (
+          {!success && forgotOpen && (
+            <form onSubmit={handleForgotPassword}>
+              <p className="text-xs text-slate-600 mb-3">Nhập email tài khoản để nhận liên kết đặt lại mật khẩu.</p>
+              <div className="input-box">
+                <Mail size={18} aria-hidden="true" />
+                <input
+                  type="email"
+                  placeholder="Email tài khoản"
+                  aria-label="Email tài khoản"
+                  autoComplete="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  required
+                  disabled={resetLoading}
+                />
+              </div>
+              <button type="submit" className="btn btn-signin" disabled={resetLoading}>
+                {resetLoading ? 'Đang gửi...' : 'Gửi hướng dẫn khôi phục'}
+              </button>
+              <button type="button" className="forgot-password-link" onClick={() => { setForgotOpen(false); setError(null); }} disabled={resetLoading}>
+                Quay lại đăng nhập
+              </button>
+            </form>
+          )}
+
+          {!success && !forgotOpen && (
             <form onSubmit={isLogin ? handleLogin : handleRegister}>
               {/* Full Name field (Register only) */}
               {!isLogin && (
@@ -202,10 +234,10 @@ export default function AuthPage() {
                 <div className="input-box">
                   <User size={18} aria-hidden="true" />
                   <select aria-label="Nhóm hồ sơ" value={personType} onChange={event => setPersonType(event.target.value)} disabled={registerLoading}>
-                    <option value="OTHER">Khác</option>
-                    <option value="STUDENT">Sinh viên</option>
-                    <option value="LECTURER">Giảng viên</option>
-                    <option value="STAFF">Nhân viên</option>
+                    <option value="OTHER">Vai trò: Khác</option>
+                    <option value="STUDENT">Vai trò: Sinh viên</option>
+                    <option value="LECTURER">Vai trò: Giảng viên</option>
+                    <option value="STAFF">Vai trò: Nhân viên</option>
                   </select>
                 </div>
               )}
@@ -249,6 +281,8 @@ export default function AuthPage() {
                 </button>
               </div>
 
+              {!isLogin && <p className="text-[11px] text-slate-500 -mt-1 mb-2 px-1">Mật khẩu cần ít nhất 8 ký tự.</p>}
+
               {isLogin && (
                 <label className="remember-row">
                   <input
@@ -268,11 +302,13 @@ export default function AuthPage() {
               >
                 {registerLoading || resetLoading ? 'Đang xử lý...' : isLogin ? 'Đăng nhập' : 'Đăng ký'}
               </button>
+              {!isLogin && <p className="text-[11px] text-slate-500 -mt-1 mb-2 px-1">Mật khẩu cần ít nhất 8 ký tự.</p>}
+
               {isLogin && (
                 <button
                   type="button"
                   className="forgot-password-link"
-                  onClick={handleForgotPassword}
+                  onClick={() => { setError(null); setSuccess(null); setForgotOpen(true); }}
                   disabled={isPendingTransition || registerLoading || resetLoading}
                 >
                   Quên mật khẩu?

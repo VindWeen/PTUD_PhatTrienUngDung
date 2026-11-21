@@ -15,6 +15,7 @@ export function Profile() {
   const [form, setForm] = useState({});
   const [error, setError] = useState(null);
   const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const tab = ['personal', 'cv', 'security'].includes(params.get('tab')) ? params.get('tab') : 'personal';
   const [cvVisited, setCvVisited] = useState(tab === 'cv');
@@ -38,6 +39,8 @@ export function Profile() {
 
   async function save(e) {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     setError(null);
     setMessage('');
     try {
@@ -45,6 +48,8 @@ export function Profile() {
       setMessage('Đã lưu hồ sơ thành công.');
     } catch(err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -86,7 +91,7 @@ export function Profile() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">Ngày sinh:</span>
-                    <span className="font-semibold text-slate-700 dark:text-slate-200">{form.birthDate || 'Chưa cập nhật'}</span>
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">{form.birthDate ? form.birthDate.split('-').reverse().join('/') : 'Chưa cập nhật'}</span>
                   </div>
                 </div>
 
@@ -115,9 +120,10 @@ export function Profile() {
                       </select>
                     </Field>
                     <Field label="Số điện thoại"><input type="tel" className={input} value={form.phone || ''} onChange={e => edit('phone', e.target.value)} /></Field>
-                    <Field label="Email tài khoản"><input readOnly type="email" className={`${input} opacity-80 cursor-not-allowed`} value={state.data?.email || ''} /></Field>
+                    <Field label="Email tài khoản"><input readOnly type="email" className={`${input} opacity-80 cursor-not-allowed`} value={state.data?.email || ''} /><span className="text-[11px] font-normal text-slate-400">Email đăng nhập cố định, liên hệ quản trị viên nếu cần thay đổi.</span></Field>
                     <Field label="Đơn vị / Tổ chức trực thuộc">
                       <input readOnly className={`${input} opacity-80 cursor-not-allowed`} value={(state.data?.memberships || []).map(m => m.organization_name).join(', ') || 'Chưa tham gia tổ chức'} />
+                      <span className="text-[11px] font-normal text-slate-400">Quản lý tham gia đơn vị tại mục Tổ chức.</span>
                     </Field>
                   </div>
                 </div>
@@ -137,7 +143,7 @@ export function Profile() {
                 </div>
 
                 <div className="flex justify-end pt-2">
-                  <button className={button}>Lưu hồ sơ</button>
+                  <button className={button} disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu hồ sơ'}</button>
                 </div>
               </form>
             </div>

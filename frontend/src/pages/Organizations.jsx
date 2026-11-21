@@ -99,10 +99,12 @@ export function Organizations() {
   const [showMemberInvite, setShowMemberInvite] = useState(false);
   const [inviteFailures, setInviteFailures] = useState([]);
   const [inviting, setInviting] = useState(false);
+  const [inviteMessage, setInviteMessage] = useState('');
   const [error, setError] = useState(null);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  const [codeTouched, setCodeTouched] = useState(false);
   const [type, setType] = useState('TEAM');
   const [parent, setParent] = useState('');
   const membership = profile.data?.memberships || [];
@@ -300,7 +302,7 @@ export function Organizations() {
                       setInviteFailures(failures);
                       setEmail(failures.map(item => item.address).join(', '));
                       if (!failures.length) setShowMemberInvite(false);
-                      setMessage('Đã gửi ' + count + '/' + raw.length + ' lời mời.');
+                      setInviteMessage('Đã gửi ' + count + '/' + raw.length + ' lời mời.');
                     } catch(err) {
                       setError(err);
                     } finally { setInviting(false); }
@@ -316,6 +318,7 @@ export function Organizations() {
                       onChange={e => setEmail(e.target.value)}
                     />
                   </Field>
+                  {inviteMessage && <p className="text-sm text-teal-700 dark:text-teal-300" role="status">{inviteMessage}</p>}
                   {inviteFailures.length > 0 && <ul className="space-y-1 text-sm text-rose-700 dark:text-rose-300" role="alert">{inviteFailures.map(item => <li key={item.address}>{item.address} · {item.message}</li>)}</ul>}
                   <div className="flex flex-wrap justify-between items-center gap-2 pt-1">
                     <span className="vault-meta">
@@ -403,10 +406,15 @@ export function Organizations() {
       <Modal open={showForm} onClose={() => setShowForm(false)} title={admin ? 'Tạo tổ chức' : 'Tạo nhóm độc lập'}>
         <ErrorMessage error={error} />
         {!admin && <p className="mb-4 text-xs text-slate-500">Bạn có thể tạo nhóm độc lập. Tạo đơn vị trực thuộc yêu cầu quyền quản lý cơ cấu của tổ chức cha.</p>}
-        <form className="space-y-4" onSubmit={async e => { e.preventDefault(); try { await api('/organizations', 'POST', { name, code, organizationType: type, parentId: parent ? Number(parent) : null, ...(managerEmail.trim() ? { managerEmail: managerEmail.trim() } : {}) }); setName(''); setCode(''); setManagerEmail(''); setShowForm(false); await state.reload(); await profile.reload(); } catch (err) { setError(err); } }}>
+        <form className="space-y-4" onSubmit={async e => { e.preventDefault(); try { await api('/organizations', 'POST', { name, code, organizationType: type, parentId: parent ? Number(parent) : null, ...(managerEmail.trim() ? { managerEmail: managerEmail.trim() } : {}) }); setName(''); setCode(''); setCodeTouched(false); setManagerEmail(''); setShowForm(false); await state.reload(); await profile.reload(); } catch (err) { setError(err); } }}>
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Tên"><input required className={input} value={name} onChange={e => setName(e.target.value)} /></Field>
-            <Field label="Mã"><input required className={input} value={code} onChange={e => setCode(e.target.value)} /></Field>
+            <Field label="Tên đơn vị"><input required className={input} value={name} onChange={e => {
+              const val = e.target.value;
+              const autoCode = val.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32);
+              setName(val);
+              if (!codeTouched) setCode(val.trim() ? autoCode : '');
+            }} /></Field>
+            <Field label="Mã đơn vị (tự sinh theo tên, có thể sửa)"><input required className={input} value={code} onChange={e => { setCode(e.target.value); setCodeTouched(true); }} /></Field>
             <Field label="Loại">
               <select className={input} value={type} onChange={e => setType(e.target.value)}>
                 {(admin ? ['OTHER','UNIVERSITY','FACULTY','DEPARTMENT','CLASS','COMPANY','TEAM'] : parent ? ['FACULTY','DEPARTMENT','TEAM','OTHER'] : ['TEAM','OTHER']).map(t => <option key={t} value={t}>{displayLabel(t)}</option>)}
@@ -806,7 +814,31 @@ function OrganizationPermissionDialog({ editor, accessUrl, onClose, onSaved }) {
         </div>
         <ErrorMessage error={error} />
         <p className="text-sm text-slate-600">Bao gồm đơn vị trực thuộc sẽ áp dụng quyền xuống các tổ chức con, ví dụ từ trường xuống các khoa.</p>
-        {reviewing && <div role="status" className="vault-summary"><span>Thêm {added} quyền</span><span>Bỏ {removed} quyền</span><span>Đổi phạm vi {changed} quyền</span></div>}
+        {!reviewing && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">Chọn nhanh vai trò:</span>
+            <button type="button" className={secondary + ' !min-h-8 !px-2.5 !py-1 !text-xs'} onClick={() => setChoices(new Map([
+              ['MEMBERS_VIEW', true], ['MEMBERS_MANAGE', true], ['STRUCTURE_MANAGE', true], ['ACCESS_MANAGE', true],
+              ['ASSESSMENTS_VIEW', true], ['ASSESSMENTS_RUN', true], ['MEMBERS_NOTIFY', true],
+              ['REGULATIONS_CREATE', true], ['REGULATIONS_MANAGE', true], ['REGULATIONS_PUBLISH', true], ['REGULATIONS_SHARE', true], ['REGULATIONS_ADOPT', true], ['REGULATIONS_UPDATE', true],
+            ]))}>Quản lý đơn vị (toàn quyền)</button>
+            <button type="button" className={secondary + ' !min-h-8 !px-2.5 !py-1 !text-xs'} onClick={() => setChoices(new Map([
+              ['MEMBERS_VIEW', true], ['ASSESSMENTS_VIEW', true], ['ASSESSMENTS_RUN', true], ['MEMBERS_NOTIFY', true],
+            ]))}>Cán bộ đối chiếu &amp; thông báo</button>
+            <button type="button" className={secondary + ' !min-h-8 !px-2.5 !py-1 !text-xs'} onClick={() => setChoices(new Map([
+              ['REGULATIONS_CREATE', false], ['REGULATIONS_MANAGE', false], ['REGULATIONS_PUBLISH', false], ['REGULATIONS_SHARE', false], ['REGULATIONS_ADOPT', false], ['REGULATIONS_UPDATE', false],
+            ]))}>Quản lý quy chế</button>
+          </div>
+        )}
+        {reviewing && <div role="status" className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-800/60">
+          <div className="vault-summary"><span>Thêm {added} quyền</span><span>Bỏ {removed} quyền</span><span>Đổi phạm vi {changed} quyền</span></div>
+          {[...choices].filter(([c]) => !initialChoices.has(c)).length > 0 && (
+            <p className="text-emerald-700 dark:text-emerald-300"><strong>+ Thêm:</strong> {[...choices].filter(([c]) => !initialChoices.has(c)).map(([c]) => organizationPermissionLabels[c] || c).join(', ')}</p>
+          )}
+          {[...initialChoices].filter(([c]) => !choices.has(c)).length > 0 && (
+            <p className="text-rose-700 dark:text-rose-300"><strong>- Bỏ:</strong> {[...initialChoices].filter(([c]) => !choices.has(c)).map(([c]) => organizationPermissionLabels[c] || c).join(', ')}</p>
+          )}
+        </div>}
         <div hidden={reviewing} className="max-h-[48dvh] overflow-y-auto pr-2 space-y-4">
           {organizationPermissionGroups.map(([group, labels]) => (
             <fieldset key={group} disabled={saving} className="rounded-xl border border-slate-200 px-3 dark:border-slate-700">

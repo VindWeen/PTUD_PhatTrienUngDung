@@ -40,7 +40,7 @@ export function formatRegulationRule(value, catalog = [], coverageStatus) {
     count: 'Có ' + threshold + ' thành tích phù hợp',
     sum: 'Tổng ' + fieldLabel(rule.field) + ' đạt ' + threshold + (rule.measure_unit ? ' ' + rule.measure_unit : ''),
     distinct_years: 'Có thành tích phù hợp trong ' + threshold + (rule.consecutive ? ' năm liên tiếp' : ' năm khác nhau'),
-    boolean: 'Kiểm tra sự tồn tại của thành tích phù hợp, với giá trị ' + threshold + ' (1 = có, 0 = không)',
+    boolean: 'Cần có thành tích phù hợp (' + threshold + ')',
   };
   const filters = (rule.filters || []).map(filter => {
     if (filter.field === 'attributes.has_recognition_doc' && filter.operator === 'eq')

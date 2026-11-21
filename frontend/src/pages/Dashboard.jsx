@@ -86,7 +86,7 @@ export default function Dashboard() {
         <div className="dash-hero">
           <div className="dash-hero-backdrop" aria-hidden="true" />
           <div className="dash-hero-copy">
-            <h2>Hệ thống Quản lý Thành tích & Dự báo AI</h2>
+            <h2>Hệ thống Quản lý Thành tích &amp; Đối chiếu Quy chế</h2>
             <p>
               Theo dõi tiến độ, lưu trữ minh chứng và phát triển hồ sơ cá nhân một cách trực quan nhất.
             </p>
@@ -223,7 +223,7 @@ export default function Dashboard() {
                 const colorClass = colors[index % colors.length];
 
                 return (
-                  <Link to="/kpi" key={goal.id} className="dash-goal-card">
+                  <Link to={`/kpi?goal=${goal.id}`} key={goal.id} className="dash-goal-card">
                     <div className="dash-goal-head">
                       <span className={`dash-goal-icon ${colorClass}`} aria-hidden="true">
                         <GoalIcon size={18} />

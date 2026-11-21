@@ -30,7 +30,8 @@ export default function ResetPassword() {
     {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
     {success ? <p role="status">{success}</p> : token ? <form onSubmit={submit} className="space-y-4">
       <label className="block text-sm font-medium">Mật khẩu mới<input className="soft-input mt-1 w-full" type={show ? 'text' : 'password'} minLength={8} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
-      <label className="block text-sm font-medium">Xác nhận mật khẩu<input className="soft-input mt-1 w-full" type="password" minLength={8} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} required /></label>
+      <p className="text-xs text-slate-500 dark:text-slate-400">Mật khẩu mới cần có ít nhất 8 ký tự.</p>
+      <label className="block text-sm font-medium">Xác nhận mật khẩu<input className="soft-input mt-1 w-full" type={show ? 'text' : 'password'} minLength={8} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} required /></label>
       {mismatch && <p id="reset-confirm-error" className="text-sm text-rose-700 dark:text-rose-300">Mật khẩu xác nhận không khớp.</p>}
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={show} onChange={event => setShow(event.target.checked)} />Hiện mật khẩu</label>
       <button className="soft-btn-primary min-h-11 w-full" disabled={loading}>{loading ? 'Đang xử lý…' : 'Đặt lại mật khẩu'}</button>

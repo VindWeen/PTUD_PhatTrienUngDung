@@ -2,7 +2,7 @@
   {
     "regulation": {
       "code": "DEMO-TDKT-LUAT-2022",
-      "name": "[DEMO] Luật Thi đua, khen thưởng 06/2022/QH15",
+      "name": "Luật Thi đua, khen thưởng 06/2022/QH15",
       "description": "Dữ liệu trình diễn. Tiêu chí mẫu phục vụ đối chiếu, không xác nhận đủ điều kiện công nhận danh hiệu.",
       "is_public": true,
       "is_internal": true
@@ -58,7 +58,7 @@
   {
     "regulation": {
       "code": "DEMO-TDKT-LUAT-2026",
-      "name": "[DEMO] Luật sửa đổi 06/2026/QH16",
+      "name": "Luật sửa đổi 06/2026/QH16",
       "description": "Dữ liệu trình diễn. Tiêu chí mẫu phục vụ đối chiếu, không xác nhận đủ điều kiện công nhận danh hiệu.",
       "is_public": true,
       "is_internal": true
@@ -102,7 +102,7 @@
   {
     "regulation": {
       "code": "DEMO-TDKT-TT-2026",
-      "name": "[DEMO] Thông tư 25/2026/TT-BNV",
+      "name": "Thông tư 25/2026/TT-BNV",
       "description": "Dữ liệu trình diễn. Tiêu chí mẫu phục vụ đối chiếu, không xác nhận đủ điều kiện công nhận danh hiệu.",
       "is_public": true,
       "is_internal": true

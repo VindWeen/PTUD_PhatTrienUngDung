@@ -256,6 +256,15 @@ export function Cv({ embedded = false }) {
                 <Field label="Tìm thành tích"><input type="search" className={input} value={achievementQuery} onChange={event => setAchievementQuery(event.target.value)} /></Field>
                 <Field label="Loại thành tích"><select className={input} value={achievementType} onChange={event => setAchievementType(event.target.value)}><option value="">Tất cả loại</option>{achievementTypes.map(type => <option key={type}>{type}</option>)}</select></Field>
               </div>
+              {matchingAchievements.length > 0 && (
+                <div className="mb-2 flex items-center justify-between text-xs">
+                  <span className="text-slate-500">Đã chọn {form.selectedAchievementIds.length}/{achievementRows.length} thành tích</span>
+                  <div className="flex gap-2">
+                    <button type="button" className="text-teal-700 font-semibold hover:underline dark:text-teal-300" onClick={() => setForm(f => ({ ...f, selectedAchievementIds: [...new Set([...f.selectedAchievementIds, ...matchingAchievements.map(i => i.id)])] }))}>Chọn tất cả</button>
+                    {form.selectedAchievementIds.length > 0 && <button type="button" className="text-slate-500 hover:underline" onClick={() => setForm(f => ({ ...f, selectedAchievementIds: [] }))}>Bỏ chọn</button>}
+                  </div>
+                </div>
+              )}
               <Load state={achievements}>
                 {!array(achievements.data).length ? (
                   <Empty>Chưa có thành tích trong kho để chọn.</Empty>
@@ -314,7 +323,7 @@ export function Cv({ embedded = false }) {
                   }
                 }}
               >
-                <FileDown size={15} /> Tải CV DOCX
+                <FileDown size={15} /> Tải file Word (.docx)
               </button>
             )}
             {publicCvUrl && (
@@ -385,6 +394,11 @@ export function Cv({ embedded = false }) {
             <button type="button" className={secondary} onClick={copyCvLink}>
               {copied ? 'Đã sao chép' : 'Sao chép link'}
             </button>
+            {qr?.src && (
+              <a href={qr.src} download={`qr-cv-${publishedCv?.slug || 'public'}.png`} className={button}>
+                <FileDown size={14} /> Tải ảnh QR
+              </a>
+            )}
           </div>
         </div>
       </Modal>
@@ -403,7 +417,7 @@ function CvLivePreview({ form, achievements }) {
           <h2>Xem trước CV</h2>
           <p>Nội dung cập nhật tức thời khi bạn thao tác</p>
         </div>
-        <span className="cv-preview-badge">{form.templateId || 'Modern'}</span>
+        <span className="cv-preview-badge">{{ Modern: 'Hiện đại', Academic: 'Học thuật', Minimalist: 'Tối giản' }[form.templateId] || 'Hiện đại'}</span>
       </div>
 
       <CvDocument

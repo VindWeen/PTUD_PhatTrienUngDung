@@ -123,10 +123,10 @@ try {
     await row('organization_link_requests', { child_organization_id: c, target_parent_id: school, request_type: 'ATTACH',
       requested_by_user_id: users['khoa-c'], child_consented_by_user_id: users['khoa-c'], expires_at: dateAfter(7), reason: 'DEMO: Xin trực thuộc trường' });
     await row('membership_invitations', { organization_id: c, invitee_user_id: solo, invited_by_user_id: users['khoa-c'], title: 'Giảng viên', expires_at: dateAfter(7) });
-    await row('notifications', { recipient_user_id: solo, sender_user_id: users['khoa-c'], organization_id: c, notification_type: 'MEMBERSHIP_INVITATION', title: '[DEMO] Lời mời tham gia Khoa Ngoại ngữ' });
+    await row('notifications', { recipient_user_id: solo, sender_user_id: users['khoa-c'], organization_id: c, notification_type: 'MEMBERSHIP_INVITATION', title: 'Lời mời tham gia Khoa Ngoại ngữ' });
 
     async function publish({ code, name, owner, organization, criteria }) {
-      const regulation_id = await row('regulations', { code: tag+'-'+code, name: '[DEMO] '+name,
+      const regulation_id = await row('regulations', { code: tag+'-'+code, name,
         description: 'Dữ liệu trình diễn. Tiêu chí mẫu phục vụ đối chiếu, không xác nhận đủ điều kiện công nhận danh hiệu.',
         created_by_user_id: owner, owner_type: organization ? 'ORGANIZATION' : 'PERSONAL', owner_organization_id: organization ?? null,
         owner_user_id: organization ? null : owner, is_internal: Boolean(organization) });
@@ -171,7 +171,7 @@ try {
 
     const catalog = {};
     for (const [kind, name] of [['lao-dong-tien-tien','Lao động tiên tiến'],['xuat-sac','Đánh giá nhiệm vụ'],['sang-kien','Sáng kiến'],['nghiem-thu','Đề tài KH&CN'],['ap-dung','Xác nhận áp dụng'],['cstd','Chiến sĩ thi đua'],['cong-bo','Công bố khoa học']])
-      catalog[kind] = await row('achievement_types', {code:tag+'-'+kind,name:'[DEMO] '+name, attribute_schema_json: json(['sang-kien','nghiem-thu'].includes(kind) ? { type:'object', properties:recognitionAttributes } : {})});
+      catalog[kind] = await row('achievement_types', {code:tag+'-'+kind,name, attribute_schema_json: json(['sang-kien','nghiem-thu'].includes(kind) ? { type:'object', properties:recognitionAttributes } : {})});
     const entries = [
       [full,'cstd','Quyết định Chiến sĩ thi đua cơ sở năm 2023','2023-12-20',true],
       [full,'cstd','Quyết định Chiến sĩ thi đua cơ sở năm 2024','2024-12-20',true],
@@ -192,7 +192,7 @@ try {
     await fs.mkdir(storageRoot,{recursive:true});
     for (const [owner_user_id, kind, title, achieved_at, attach] of entries) {
       const attributes = owner_user_id === full ? { kind, ...recognitionDemo[title] } : { kind };
-      const id = await row('achievements', { owner_user_id, achievement_type_id: catalog[kind], title:'[DEMO] '+title,
+      const id = await row('achievements', { owner_user_id, achievement_type_id: catalog[kind], title,
         achieved_at, attributes_json:json(attributes) });
       (achievements[owner_user_id] ??= []).push({id,achieved_at,attributes});
       if (attach) {
@@ -219,14 +219,14 @@ try {
       for (const task of tasks)
         await row('kpi_tasks', { ...task, goal_id, completed_at: task.status === 'DONE' ? today : null });
     }
-    const goal = await row('kpi_goals', {owner_user_id:gap,title:'[DEMO] Xin xác nhận áp dụng đề tài',measure_unit:'xác nhận',status:'IN_PROGRESS'});
+    const goal = await row('kpi_goals', {owner_user_id:gap,title:'Xin xác nhận áp dụng đề tài',measure_unit:'xác nhận',status:'IN_PROGRESS'});
     for (const [owner_user_id, goal_id, title, day] of [[gap,goal,'Hẹn rà soát minh chứng',3],[full,null,'Chuẩn bị hồ sơ thi đua',5]]) {
       const starts_at=dateAfter(day);
-      await row('calendar_events',{owner_user_id,goal_id,title:'[DEMO] '+title,starts_at,ends_at:new Date(starts_at.getTime()+3600000)});
+      await row('calendar_events',{owner_user_id,goal_id,title,starts_at,ends_at:new Date(starts_at.getTime()+3600000)});
     }
-    const template = await row('cv_templates',{code:tag+'-CV',name:'[DEMO] CV Giảng viên',renderer_key:'Academic'});
+    const template = await row('cv_templates',{code:tag+'-CV',name:'CV Giảng viên',renderer_key:'Academic'});
     for (const [owner_user_id, isPublic, slug] of [[full,true,'demo-tdkt-giang-vien'],[gap,false,'demo-tdkt-ho-so-rieng']]) {
-      const cv_id=await row('cvs',{owner_user_id,template_id:template,title:'[DEMO] Hồ sơ giảng viên',public_slug:slug,
+      const cv_id=await row('cvs',{owner_user_id,template_id:template,title:'Hồ sơ giảng viên',public_slug:slug,
         publication_status:isPublic?'PUBLIC':'PRIVATE',published_at:isPublic?today:null});
       await row('cv_achievements',{cv_id,owner_user_id,achievement_id:achievements[owner_user_id][0].id},false);
     }

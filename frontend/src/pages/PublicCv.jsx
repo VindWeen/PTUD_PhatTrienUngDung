@@ -25,19 +25,24 @@ export function PublicCv() {
           )}
         </div>
 
-        <Load state={state}>
-          {state.data && (
-            <CvDocument
-              fullName={state.data.contact?.fullName || 'CV cá nhân'}
-              headline={state.data.headline}
-              bio={state.data.bio}
-              templateId={state.data.templateId}
-              email={state.data.contact?.email}
-              phone={state.data.contact?.phone}
-              achievements={state.data.achievements || []}
-            />
-          )}
-        </Load>
+        {state.loading ? (
+          <Load state={state} />
+        ) : state.error ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+            <h1 className="text-xl font-bold text-slate-800">CV này hiện không khả dụng</h1>
+            <p className="mt-2 text-sm text-slate-600">Chủ sở hữu đã tạm ẩn liên kết chia sẻ hoặc đường dẫn không tồn tại.</p>
+          </div>
+        ) : state.data && (
+          <CvDocument
+            fullName={state.data.contact?.fullName || 'CV cá nhân'}
+            headline={state.data.headline}
+            bio={state.data.bio}
+            templateId={state.data.templateId}
+            email={state.data.contact?.email}
+            phone={state.data.contact?.phone}
+            achievements={state.data.achievements || []}
+          />
+        )}
       </div>
     </main>
   );

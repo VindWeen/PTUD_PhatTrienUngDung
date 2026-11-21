@@ -7,7 +7,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Quyết định công nhận Lao động tiên tiến · Phạm Gia Huy",
+          "title": "Quyết định công nhận Lao động tiên tiến · Phạm Gia Huy",
           "description": null,
           "achieved_at": "2026-10-03",
           "issuer": "Khoa Công nghệ thông tin",
@@ -18,7 +18,7 @@
           }
         },
         {
-          "title": "[DEMO] Sáng kiến cải tiến học liệu · Phạm Gia Huy",
+          "title": "Sáng kiến cải tiến học liệu · Phạm Gia Huy",
           "description": null,
           "achieved_at": "2026-10-04",
           "issuer": "Khoa Công nghệ thông tin",
@@ -37,7 +37,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Quyết định công nhận Lao động tiên tiến · Võ Thu Hà",
+          "title": "Quyết định công nhận Lao động tiên tiến · Võ Thu Hà",
           "description": null,
           "achieved_at": "2026-10-08",
           "issuer": "Khoa Công nghệ thông tin",
@@ -48,7 +48,7 @@
           }
         },
         {
-          "title": "[DEMO] Hoàn thành xuất sắc nhiệm vụ · Võ Thu Hà",
+          "title": "Hoàn thành xuất sắc nhiệm vụ · Võ Thu Hà",
           "description": null,
           "achieved_at": "2026-10-09",
           "issuer": "Khoa Công nghệ thông tin",
@@ -59,7 +59,7 @@
           }
         },
         {
-          "title": "[DEMO] Xác nhận áp dụng học liệu tại đơn vị · Võ Thu Hà",
+          "title": "Xác nhận áp dụng học liệu tại đơn vị · Võ Thu Hà",
           "description": null,
           "achieved_at": "2026-10-10",
           "issuer": "Khoa Công nghệ thông tin",
@@ -78,7 +78,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Báo cáo hội thảo chuyên ngành · Đặng Minh Phúc",
+          "title": "Báo cáo hội thảo chuyên ngành · Đặng Minh Phúc",
           "description": null,
           "achieved_at": "2026-10-13",
           "issuer": "Khoa Công nghệ thông tin",
@@ -89,7 +89,7 @@
           }
         },
         {
-          "title": "[DEMO] Biên bản nghiệm thu đề tài cấp khoa · Đặng Minh Phúc",
+          "title": "Biên bản nghiệm thu đề tài cấp khoa · Đặng Minh Phúc",
           "description": null,
           "achieved_at": "2026-10-14",
           "issuer": "Khoa Công nghệ thông tin",
@@ -108,7 +108,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Quyết định công nhận Lao động tiên tiến · Bùi Ngọc Linh",
+          "title": "Quyết định công nhận Lao động tiên tiến · Bùi Ngọc Linh",
           "description": null,
           "achieved_at": "2025-10-06",
           "issuer": "Khoa Công nghệ thông tin",
@@ -119,7 +119,7 @@
           }
         },
         {
-          "title": "[DEMO] Bài báo chuyên ngành · Bùi Ngọc Linh",
+          "title": "Bài báo chuyên ngành · Bùi Ngọc Linh",
           "description": null,
           "achieved_at": "2026-10-19",
           "issuer": "Khoa Công nghệ thông tin",
@@ -130,7 +130,7 @@
           }
         },
         {
-          "title": "[DEMO] Xác nhận triển khai học liệu · Bùi Ngọc Linh",
+          "title": "Xác nhận triển khai học liệu · Bùi Ngọc Linh",
           "description": null,
           "achieved_at": "2026-10-20",
           "issuer": "Khoa Công nghệ thông tin",
@@ -149,7 +149,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Quyết định công nhận Lao động tiên tiến · Nguyễn Tuệ Anh",
+          "title": "Quyết định công nhận Lao động tiên tiến · Nguyễn Tuệ Anh",
           "description": null,
           "achieved_at": "2026-10-03",
           "issuer": "Khoa Kinh tế",
@@ -160,7 +160,7 @@
           }
         },
         {
-          "title": "[DEMO] Sáng kiến cải tiến học liệu · Nguyễn Tuệ Anh",
+          "title": "Sáng kiến cải tiến học liệu · Nguyễn Tuệ Anh",
           "description": null,
           "achieved_at": "2026-10-04",
           "issuer": "Khoa Kinh tế",
@@ -179,7 +179,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Quyết định công nhận Lao động tiên tiến · Trần Đức Nam",
+          "title": "Quyết định công nhận Lao động tiên tiến · Trần Đức Nam",
           "description": null,
           "achieved_at": "2026-10-08",
           "issuer": "Khoa Kinh tế",
@@ -190,7 +190,7 @@
           }
         },
         {
-          "title": "[DEMO] Hoàn thành xuất sắc nhiệm vụ · Trần Đức Nam",
+          "title": "Hoàn thành xuất sắc nhiệm vụ · Trần Đức Nam",
           "description": null,
           "achieved_at": "2026-10-09",
           "issuer": "Khoa Kinh tế",
@@ -201,7 +201,7 @@
           }
         },
         {
-          "title": "[DEMO] Xác nhận áp dụng học liệu tại đơn vị · Trần Đức Nam",
+          "title": "Xác nhận áp dụng học liệu tại đơn vị · Trần Đức Nam",
           "description": null,
           "achieved_at": "2026-10-10",
           "issuer": "Khoa Kinh tế",
@@ -220,7 +220,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Báo cáo hội thảo chuyên ngành · Lê Khánh Vy",
+          "title": "Báo cáo hội thảo chuyên ngành · Lê Khánh Vy",
           "description": null,
           "achieved_at": "2026-10-13",
           "issuer": "Khoa Kinh tế",
@@ -231,7 +231,7 @@
           }
         },
         {
-          "title": "[DEMO] Biên bản nghiệm thu đề tài cấp khoa · Lê Khánh Vy",
+          "title": "Biên bản nghiệm thu đề tài cấp khoa · Lê Khánh Vy",
           "description": null,
           "achieved_at": "2026-10-14",
           "issuer": "Khoa Kinh tế",
@@ -250,7 +250,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Quyết định công nhận Lao động tiên tiến · Phan Quang Minh",
+          "title": "Quyết định công nhận Lao động tiên tiến · Phan Quang Minh",
           "description": null,
           "achieved_at": "2025-10-06",
           "issuer": "Khoa Kinh tế",
@@ -261,7 +261,7 @@
           }
         },
         {
-          "title": "[DEMO] Bài báo chuyên ngành · Phan Quang Minh",
+          "title": "Bài báo chuyên ngành · Phan Quang Minh",
           "description": null,
           "achieved_at": "2026-10-19",
           "issuer": "Khoa Kinh tế",
@@ -272,7 +272,7 @@
           }
         },
         {
-          "title": "[DEMO] Xác nhận triển khai học liệu · Phan Quang Minh",
+          "title": "Xác nhận triển khai học liệu · Phan Quang Minh",
           "description": null,
           "achieved_at": "2026-10-20",
           "issuer": "Khoa Kinh tế",
@@ -291,7 +291,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Quyết định công nhận Lao động tiên tiến · Hoàng Thanh Mai",
+          "title": "Quyết định công nhận Lao động tiên tiến · Hoàng Thanh Mai",
           "description": null,
           "achieved_at": "2026-10-03",
           "issuer": "Khoa Ngoại ngữ",
@@ -302,7 +302,7 @@
           }
         },
         {
-          "title": "[DEMO] Sáng kiến cải tiến học liệu · Hoàng Thanh Mai",
+          "title": "Sáng kiến cải tiến học liệu · Hoàng Thanh Mai",
           "description": null,
           "achieved_at": "2026-10-04",
           "issuer": "Khoa Ngoại ngữ",
@@ -321,7 +321,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Quyết định công nhận Lao động tiên tiến · Vũ Anh Khoa",
+          "title": "Quyết định công nhận Lao động tiên tiến · Vũ Anh Khoa",
           "description": null,
           "achieved_at": "2026-10-08",
           "issuer": "Khoa Ngoại ngữ",
@@ -332,7 +332,7 @@
           }
         },
         {
-          "title": "[DEMO] Hoàn thành xuất sắc nhiệm vụ · Vũ Anh Khoa",
+          "title": "Hoàn thành xuất sắc nhiệm vụ · Vũ Anh Khoa",
           "description": null,
           "achieved_at": "2026-10-09",
           "issuer": "Khoa Ngoại ngữ",
@@ -343,7 +343,7 @@
           }
         },
         {
-          "title": "[DEMO] Xác nhận áp dụng học liệu tại đơn vị · Vũ Anh Khoa",
+          "title": "Xác nhận áp dụng học liệu tại đơn vị · Vũ Anh Khoa",
           "description": null,
           "achieved_at": "2026-10-10",
           "issuer": "Khoa Ngoại ngữ",
@@ -362,7 +362,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Báo cáo hội thảo chuyên ngành · Đỗ Minh Thư",
+          "title": "Báo cáo hội thảo chuyên ngành · Đỗ Minh Thư",
           "description": null,
           "achieved_at": "2026-10-13",
           "issuer": "Khoa Ngoại ngữ",
@@ -373,7 +373,7 @@
           }
         },
         {
-          "title": "[DEMO] Biên bản nghiệm thu đề tài cấp khoa · Đỗ Minh Thư",
+          "title": "Biên bản nghiệm thu đề tài cấp khoa · Đỗ Minh Thư",
           "description": null,
           "achieved_at": "2026-10-14",
           "issuer": "Khoa Ngoại ngữ",
@@ -392,7 +392,7 @@
       "personType": "LECTURER",
       "achievements": [
         {
-          "title": "[DEMO] Quyết định công nhận Lao động tiên tiến · Hồ Quốc Bảo",
+          "title": "Quyết định công nhận Lao động tiên tiến · Hồ Quốc Bảo",
           "description": null,
           "achieved_at": "2025-10-06",
           "issuer": "Khoa Ngoại ngữ",
@@ -403,7 +403,7 @@
           }
         },
         {
-          "title": "[DEMO] Bài báo chuyên ngành · Hồ Quốc Bảo",
+          "title": "Bài báo chuyên ngành · Hồ Quốc Bảo",
           "description": null,
           "achieved_at": "2026-10-19",
           "issuer": "Khoa Ngoại ngữ",
@@ -414,7 +414,7 @@
           }
         },
         {
-          "title": "[DEMO] Xác nhận triển khai học liệu · Hồ Quốc Bảo",
+          "title": "Xác nhận triển khai học liệu · Hồ Quốc Bảo",
           "description": null,
           "achieved_at": "2026-10-20",
           "issuer": "Khoa Ngoại ngữ",
@@ -429,7 +429,7 @@
   ],
   "kpis": [
     {
-      "title": "[DEMO] Hoàn thiện bộ học liệu số",
+      "title": "Hoàn thiện bộ học liệu số",
       "description": null,
       "target_value": 8,
       "measure_unit": "chuyên đề",
@@ -446,7 +446,7 @@
       "tasks": []
     },
     {
-      "title": "[DEMO] Phản biện bài viết của sinh viên",
+      "title": "Phản biện bài viết của sinh viên",
       "description": null,
       "target_value": 6,
       "measure_unit": "bài viết",
@@ -463,7 +463,7 @@
       "tasks": []
     },
     {
-      "title": "[DEMO] Chuẩn bị đề cương nghiên cứu học kỳ sau",
+      "title": "Chuẩn bị đề cương nghiên cứu học kỳ sau",
       "description": null,
       "target_value": 4,
       "measure_unit": "hạng mục",

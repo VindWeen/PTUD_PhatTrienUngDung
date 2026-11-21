@@ -2,10 +2,18 @@ import React from 'react';
 import { FolderOpen } from 'lucide-react';
 import { secondary } from './vaultStyles';
 
+function friendlyErrorMessage(error) {
+  const raw = error?.message || String(error || '');
+  if (!raw || /network error|err_network|failed to fetch/i.test(raw)) return 'Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.';
+  if (/timeout|aborted/i.test(raw)) return 'Hệ thống phản hồi quá lâu. Vui lòng thử lại sau ít giây.';
+  if (/request failed with status code 5\d\d/i.test(raw)) return 'Máy chủ đang bận hoặc gặp sự cố tạm thời. Vui lòng thử lại.';
+  return raw;
+}
+
 export function ErrorMessage({ error }) {
   return error ? (
     <p role="alert" className="rounded-xl bg-rose-50 p-3 text-rose-800 border border-rose-200 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-900 text-sm">
-      {error.message || String(error)}
+      {friendlyErrorMessage(error)}
     </p>
   ) : null;
 }
@@ -70,7 +78,7 @@ export const displayLabel = value => ({
 
 export function StatusBadge({ value }) {
   return (
-    <span className={`vault-status ${['COMPLETED', 'DONE', 'PUBLISHED', 'ACCEPTED', 'ACTIVE', 'MET'].includes(value) ? 'is-positive' : ['CANCELLED', 'DECLINED', 'DISABLED', 'NOT_MET'].includes(value) ? 'is-muted' : ''}`}>
+    <span className={`vault-status ${['COMPLETED', 'DONE', 'PUBLISHED', 'ACCEPTED', 'ACTIVE', 'MET'].includes(value) ? 'is-positive' : ['CANCELLED', 'DECLINED', 'DISABLED', 'NOT_MET', 'EXPIRED', 'REVOKED'].includes(value) ? 'is-muted' : ''}`}>
       {displayLabel(value)}
     </span>
   );

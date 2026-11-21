@@ -396,27 +396,41 @@ export function Goals() {
                   detail.tasks.map(t => {
                     const isDone = t.status === 'DONE';
                     return (
-                      <label
-                        key={t.id}
-                        className={`flex items-center gap-2.5 p-2 rounded-xl text-xs cursor-pointer transition-colors ${
-                          isDone ? 'bg-slate-50 text-slate-400 line-through' : 'hover:bg-slate-50 text-slate-700'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          className="rounded text-teal-600"
-                          checked={isDone}
-                          onChange={async e => {
+                      <div key={t.id} className="flex items-center gap-2 rounded-xl px-2 py-1 hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                        <label
+                          className={`flex flex-1 items-center gap-2.5 py-1 text-xs cursor-pointer transition-colors ${
+                            isDone ? 'text-slate-400 line-through' : 'text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="rounded text-teal-600"
+                            checked={isDone}
+                            onChange={async e => {
+                              try {
+                                await api(`/kpi/goals/${detail.id}/tasks/${t.id}`, 'PATCH', { status: e.target.checked ? 'DONE' : 'TODO' });
+                                await open(detail.id);
+                              } catch (err) {
+                                setError(err);
+                              }
+                            }}
+                          />
+                          <span className="flex-1">{t.title}</span>
+                        </label>
+                        <button
+                          type="button"
+                          aria-label={`Xóa đầu việc ${t.title}`}
+                          className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
+                          onClick={async () => {
                             try {
-                              await api(`/kpi/goals/${detail.id}/tasks/${t.id}`, 'PATCH', { status: e.target.checked ? 'DONE' : 'TODO' });
+                              await api(`/kpi/goals/${detail.id}/tasks/${t.id}`, 'DELETE');
                               await open(detail.id);
-                            } catch (err) {
-                              setError(err);
-                            }
+                            } catch (err) { setError(err); }
                           }}
-                        />
-                        <span className="flex-1">{t.title}</span>
-                      </label>
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     );
                   })
                 )}

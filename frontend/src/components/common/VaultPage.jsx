@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Sparkles, Award, BookOpen } from 'lucide-react';
 
 const pageLinks = {
-  'Hồ sơ cá nhân': ['/me/cv', 'Thiết kế CV', Sparkles],
-  'Khám hồ sơ': ['/regulations', 'Xem kho quy chế', BookOpen],
+  'Hồ sơ & CV': ['/achievements', 'Kho thành tích', Award],
+  'Hồ sơ cá nhân': ['/me/profile?tab=cv', 'Thiết kế CV', Sparkles],
+  'Đối chiếu quy chế': ['/regulations', 'Xem kho quy chế', BookOpen],
   'Mục tiêu / KPI': ['/me/ai-forecast', 'Đối chiếu quy chế', Sparkles],
   'Kho quy chế': ['/me/ai-forecast', 'Đối chiếu quy chế', Sparkles],
   'CV cá nhân': ['/achievements', 'Kho thành tích', Award],

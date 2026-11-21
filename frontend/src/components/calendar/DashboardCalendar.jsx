@@ -59,23 +59,29 @@ export default function DashboardCalendar() {
 
   const dayEvents = useCallback(date => (events || []).filter(event => intersectsDay(event, date)).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)), [events]);
 
-  const openDayModal = (date, element, startWithNew = false) => { 
-    trigger.current = element; 
-    setEditingId(null); 
+  const openDayModal = (date, button, startWithNew = false) => {
+    trigger.current = button || document.activeElement;
+    setEditingId(null);
+    setConfirmDeleteId(null);
     setFormError(''); 
     setNotice(''); 
     const targetDate = startOfDay(date);
     setActiveDate(targetDate);
     setSelected(targetDate); 
+    const existing = dayEvents(targetDate);
     if (startWithNew) {
       setForm(blankForm(targetDate));
+    } else if (existing.length) {
+      setEditingId(existing[0].id);
+      setForm(editForm(existing[0]));
     } else {
       setForm(null);
     }
   };
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const closeDialog = () => { if (!busy) dialog.current?.close(); };
-  const onClosed = () => { setSelected(null); setForm(null); setFormError(''); requestAnimationFrame(() => trigger.current?.focus()); };
+  const onClosed = () => { setSelected(null); setForm(null); setConfirmDeleteId(null); setFormError(''); requestAnimationFrame(() => trigger.current?.focus()); };
   const beginCreate = () => { setEditingId(null); setForm(blankForm(selected || activeDate)); setFormError(''); setNotice(''); };
   const beginEdit = event => { setEditingId(event.id); setForm(editForm(event)); setFormError(''); setNotice(''); };
 
@@ -109,12 +115,13 @@ export default function DashboardCalendar() {
   }
 
   async function remove(event) {
-    if (saving.current || !window.confirm(`Xóa sự kiện “${event.title}”?`)) return;
+    if (saving.current) return;
     saving.current = true; setBusy(true); setFormError('');
     try { 
       await request({ url: `/me/calendar/events/${event.id}`, method: 'DELETE' }); 
       await load(); 
-      setForm(null); 
+      setForm(null);
+      setConfirmDeleteId(null);
       setNotice('Đã xóa sự kiện.'); 
     } catch (error) { 
       setFormError(error.message || 'Không thể xóa sự kiện.'); 
@@ -339,8 +346,13 @@ export default function DashboardCalendar() {
                         )}
                       </div>
                       <div className="cal-event-actions">
-                        <button type="button" onClick={() => beginEdit(item)} disabled={busy} className="cal-act-edit">Sửa</button>
-                        <button type="button" onClick={() => remove(item)} disabled={busy} className="cal-act-del">Xóa</button>
+                        {confirmDeleteId === item.id ? <>
+                          <button type="button" onClick={() => setConfirmDeleteId(null)} disabled={busy} className="cal-act-edit">Giữ</button>
+                          <button type="button" onClick={() => remove(item)} disabled={busy} className="cal-act-del">Xác nhận xóa</button>
+                        </> : <>
+                          <button type="button" onClick={() => beginEdit(item)} disabled={busy} className="cal-act-edit">Sửa</button>
+                          <button type="button" onClick={() => setConfirmDeleteId(item.id)} disabled={busy} className="cal-act-del">Xóa</button>
+                        </>}
                       </div>
                     </article>
                   ))

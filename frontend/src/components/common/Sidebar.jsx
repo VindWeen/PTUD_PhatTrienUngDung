@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { 
   GraduationCap, Home, User, Cpu, LogOut, Building2, 
-  Award, BookOpen, Target, Shield, Menu, X 
+  Award, BookOpen, Target, Shield, Menu, X, BarChart3 
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -16,6 +16,7 @@ const navItems = [
   { to: '/kpi', icon: Target, label: 'Mục tiêu / KPI', roles: ALL_ROLES },
   { to: '/regulations', icon: BookOpen, label: 'Kho quy chế', roles: ALL_ROLES },
   { to: '/organizations', icon: Building2, label: 'Tổ chức', roles: ALL_ROLES },
+  { to: '/reports', icon: BarChart3, label: 'Thống kê & Báo cáo', roles: ALL_ROLES },
   { to: '/admin', icon: Shield, label: 'Quản trị hệ thống', roles: ['SYSTEM_ADMIN'] },
 ];
 
@@ -55,7 +56,7 @@ export default function Sidebar() {
     <NavLink key={to} to={to} title={label} aria-label={accessibleLabel(to, label)}
       className={({isActive}) => `min-w-0 min-h-14 flex-1 rounded-2xl flex flex-col items-center justify-center transition-colors ${isActive ? 'bg-white/20 text-white' : 'text-slate-200 hover:text-white hover:bg-white/10'}`}>
       <span className="relative"><Icon className="w-5 h-5" /></span>
-      <span className="max-w-full truncate px-1 text-[11px] mt-1 font-medium">{to === '/kpi' ? 'KPI' : to === '/me/ai-forecast' ? 'Đối chiếu' : label}</span>
+      <span className="max-w-full truncate px-1 text-[11px] mt-1 font-medium">{to === '/kpi' ? 'Mục tiêu' : to === '/me/ai-forecast' ? 'Đối chiếu' : label}</span>
     </NavLink>
   );
 
