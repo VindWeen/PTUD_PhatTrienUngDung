@@ -302,7 +302,6 @@ export default function AuthPage() {
               >
                 {registerLoading || resetLoading ? 'Đang xử lý...' : isLogin ? 'Đăng nhập' : 'Đăng ký'}
               </button>
-              {!isLogin && <p className="text-[11px] text-slate-500 -mt-1 mb-2 px-1">Mật khẩu cần ít nhất 8 ký tự.</p>}
 
               {isLogin && (
                 <button

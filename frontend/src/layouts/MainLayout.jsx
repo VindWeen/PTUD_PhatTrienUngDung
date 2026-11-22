@@ -54,10 +54,15 @@ function MainLayoutContent() {
                   <span>
                     <strong>{user.fullName || user.email}</strong>
                     <small>
-                      {(user.roles || []).map(r => { 
-                        const code = typeof r === 'string' ? r : r.code; 
-                        return roleLabels[code] || r.name || code; 
-                      }).join(' · ') || 'Thành viên'}
+                      {(() => {
+                        const globalRoleCodes = (user.roles || []).map(r => (typeof r === 'string' ? r : r.code)).filter(c => c && c !== 'MEMBER');
+                        const managedOrgs = [...new Set((user.orgGrants || []).map(g => g.organization_name).filter(Boolean))];
+                        const labels = [
+                          ...globalRoleCodes.map(c => roleLabels[c] || c),
+                          ...managedOrgs.map(name => `Quản lý ${name}`),
+                        ];
+                        return labels.join(' · ') || 'Thành viên';
+                      })()}
                     </small>
                   </span>
                 </Link>

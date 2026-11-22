@@ -695,7 +695,7 @@ export function Discovery() {
                     {missing && !manualReview && <div className="mt-2 flex flex-wrap gap-2">
                       {canAdd && <Link className={secondary} to={'/achievements?' + addParams}><Plus size={15} /> Bổ sung thành tích</Link>}
                       {(row.conclusion === 'INSUFFICIENT_DATA' || needsLess || criterion?.is_exclusion) && <Link className={secondary} to="/achievements">Kiểm tra dữ liệu đã nhập</Link>}
-                      {!displayRun?.stale && row?.conclusion === 'NOT_MET' && row.missing_details?.comparator === 'gte' && Number(row.missing_details?.remaining) > 0 && !criterion?.is_exclusion &&
+                      {!displayRun?.stale && ['NOT_MET', 'INSUFFICIENT_DATA'].includes(row?.conclusion) && !criterion?.is_exclusion && !needsLess && (Number(row.missing_details?.remaining) > 0 || Number(row.target_value ?? 0) > Number(row.actual_value ?? 0)) &&
                         (createdGoals[row.id] ? <Link className={secondary} to={createdGoals[row.id] === true ? '/kpi' : '/kpi?goal=' + createdGoals[row.id]}>Xem mục tiêu</Link>
                           : <button type="button" className={secondary} disabled={creatingGoal !== null} onClick={() => createGoal(row)}>{creatingGoal === row.id ? 'Đang tạo…' : 'Tạo mục tiêu'}</button>)}
                     </div>}
