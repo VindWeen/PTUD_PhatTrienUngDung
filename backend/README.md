@@ -8,7 +8,7 @@ Cấu hình `.env` từ `.env.example`, chạy `npm ci`, `npm run migrate:status
 
 Tài khoản đầu tiên có thể đăng ký qua ứng dụng. Để thiết lập quản trị viên đầu tiên, người vận hành đặt biến môi trường `PTUD_ADMIN_EMAIL`, `PTUD_ADMIN_NAME`, `PTUD_ADMIN_PASSWORD` rồi, từ thư mục `backend/`, chạy `node ../scripts/provision-admin.mjs --apply`. Script chỉ chạy khi gọi rõ ràng, không đổi mật khẩu tài khoản đã tồn tại và không tạo dữ liệu mẫu. Không lưu mật khẩu trong mã nguồn.
 
-Khôi phục mật khẩu qua email cần `APP_PUBLIC_URL`, `RESET_EMAIL_API_KEY` và `RESET_EMAIL_FROM`; nếu chưa cấu hình, API trả lỗi dịch vụ chưa sẵn sàng. OCR phụ thuộc cấu hình dịch vụ AI và có thông báo khi không trích xuất được.
+Khôi phục mật khẩu và thông báo qua email sử dụng SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, mặc định `smtp.gmail.com:465`) cùng `APP_PUBLIC_URL`; nếu chưa cấu hình email, API quên mật khẩu trả lỗi dịch vụ chưa sẵn sàng. `reminderScheduler.js` tự động chạy định kỳ để nhắc hạn KPI và lịch cá nhân. `aiDirectEvaluator.js` hỗ trợ đánh giá trực tiếp bằng AI; `kpiAutoSync.js` tự động đồng bộ tiến độ các KPI liên kết khi thành tích thay đổi. OCR phụ thuộc cấu hình dịch vụ AI và có thông báo khi không trích xuất được.
 
 ## Kiểm tra
 

@@ -27,4 +27,4 @@ Nguồn ưu tiên: hướng dẫn mới của người dùng; source hiện tạ
 - Lớp: 23CT112.
 - Tạ Trần Vinh Quang — MSSV 123000033.
 - Võ Nhạc Phước — MSSV 123000034.
-- Bản ba chương SQL Server lưu theo mốc khảo sát: `bao-cao/BaoCaoHocPhan_LHU_3Chuong_SQLServer.docx`. Bản nộp lưu trữ là `bao-cao/BaoCaoHocPhan_LHU_BanNop_20261112.docx`. Khi cần hiện trạng kỹ thuật, xem [tổng quan](../SYSTEM_OVERVIEW.md) và [phân tích kỹ thuật](../TECHNICAL_DEEP_DIVE.md). Báo cáo phải bám kết quả SQL Server thực tế, không lặp lại mô tả PostgreSQL là hiện trạng.
+- Các file Word báo cáo lưu trữ trước đây trong `docs/bao-cao/` đã được dọn khỏi repo; khi cần khung chuẩn và quy tắc viết báo cáo mới, xem [Tổng hợp mẫu và quy tắc viết báo cáo](Tong_hop_mau_va_quy_tac_bao_cao.md). Khi cần hiện trạng kỹ thuật, xem [tổng quan](../SYSTEM_OVERVIEW.md), [phân tích kỹ thuật](../TECHNICAL_DEEP_DIVE.md) và [kiến trúc hệ thống & RBAC](../SYSTEM_ARCHITECTURE_AND_RBAC.md). Báo cáo phải bám kết quả SQL Server thực tế, không lặp lại mô tả PostgreSQL là hiện trạng.

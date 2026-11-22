@@ -9,10 +9,10 @@ Tiền tố mặc định `/api/v1`. Đây là chỉ mục các nhóm API hiện
 | Quản trị | `/admin/users`, `/admin/global-roles` |
 | Thành tích và minh chứng | `/achievements`, `/achievements/catalogs`, `/achievements/:id/restore`, `/achievements/:id/evidences`, `/evidences/:id`, `/evidence-files/:id/download`, `/evidence-files/:id/shares`, `/achievements/ai-extract` |
 | Quy chế | `/regulations/documents`, `/regulations/documents/:id/versions`, `/regulations/versions/:id`, `/regulations/versions/:id/groups`, `/regulations/versions/:id/criteria`, `/regulations/versions/:id/publish` |
-| Khám và KPI | `/ai/evaluations/structured`, `/ai/auto-discovery`, `/organizations/units/:id/ai-scan`, `/kpi/goals`, `/kpi/from-ai-gap`, `/kpi/goals/:id/progress`, `/kpi/goals/:id/tasks`, `/kpi/goals/:id/achievements` |
+| Khám và KPI | `/ai/evaluations/structured`, `/ai/evaluations/direct`, `/ai/auto-discovery`, `/organizations/units/:id/ai-scan`, `/kpi/goals`, `/kpi/from-ai-gap`, `/kpi/goals/:id/progress`, `/kpi/goals/:id/tasks`, `/kpi/goals/:id/achievements` |
 | CV và tiện ích | `/cv/templates`, `/me/cv`, `/public/cv/:slug`, `/me/cv/export-docx`, `/ai/export-dossier-zip`, `/me/calendar/events`, `/notifications`, `/reports` |
 
-Thành tích thuộc người tạo; việc xem kết quả khám tổ chức không mặc nhiên cho phép đọc minh chứng riêng. KPI từ tiêu chí thiếu dựa trên kết quả đã lưu, còn hiệu lực và thỏa điều kiện backend. CV công khai chỉ hiển thị dữ liệu chủ sở hữu đã chọn. Quy chế và tiêu chí cần được nhập, kiểm chứng và công bố trước khi sử dụng để khám.
+Thành tích thuộc người tạo; việc xem kết quả khám tổ chức không mặc nhiên cho phép đọc minh chứng riêng. `POST /ai/evaluations/direct` gọi AI đánh giá trực tiếp dựa trên hồ sơ và quy chế (trả kết quả tham khảo, không lưu snapshot). `POST /kpi/from-ai-gap` hỗ trợ tạo mục tiêu KPI từ kết quả tiêu chí `NOT_MET` hoặc `INSUFFICIENT_DATA` còn hiệu lực khi có số lượng tích lũy còn thiếu. CV công khai chỉ hiển thị dữ liệu chủ sở hữu đã chọn. Quy chế và tiêu chí cần được nhập, kiểm chứng và công bố trước khi sử dụng để khám.
 
 API xét duyệt và khen thưởng đời trước có thể tra cứu trong lịch sử Git.
 

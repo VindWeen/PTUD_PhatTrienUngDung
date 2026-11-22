@@ -33,8 +33,8 @@ node --env-file=backend/.env scripts/seed-lecturer-demo.mjs --apply --database=P
 
 - Trong `backend/`, `npm test` kiểm tra độc lập; `npm run test:sqlserver` chạy kiểm tra schema, danh tính, đánh giá và API V2 trên SQL Server với dữ liệu kiểm thử rollback.
 - Trong `frontend/`, chạy `npm run lint`, `npm test` và `npm run build`.
-- Tại commit `91e9968`, frontend lint và build đạt, 18/18 test frontend đạt, 27/27 test backend độc lập và 51/51 test tích hợp SQL Server đạt. `migrate:status` xác nhận cả 8 migration đã áp dụng.
-- OCR cần cấu hình dịch vụ; khôi phục mật khẩu qua email cần cấu hình gửi thư. Quy chế cần được xây dựng và xác minh trước khi kết quả khám có ý nghĩa.
+- Tại mốc `91e9968` (trước khi bổ sung đánh giá AI trực tiếp, đồng bộ KPI tự động và mailer SMTP), frontend lint và build đạt, 18/18 test frontend đạt, 27/27 test backend độc lập và 51/51 test tích hợp SQL Server đạt. `migrate:status` xác nhận cả 8 migration đã áp dụng.
+- OCR và đánh giá AI trực tiếp (`/ai/evaluations/direct`) cần cấu hình dịch vụ AI/AI Pool; khôi phục mật khẩu và thông báo qua email cần cấu hình SMTP (`SMTP_USER`, `SMTP_PASS`, `APP_PUBLIC_URL`). Quy chế cần được xây dựng và xác minh trước khi kết quả khám có ý nghĩa.
 
 Backend, frontend và migration trong nhánh này dùng kiến trúc V2. Lịch sử triển khai trước V2 có thể tra cứu trong Git.
 
