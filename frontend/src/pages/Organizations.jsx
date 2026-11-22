@@ -609,6 +609,7 @@ const organizationPermissionGroups = [
     REGULATIONS_UPDATE: 'Đổi phiên bản quy chế',
   }],
 ];
+const organizationPermissionLabels = Object.assign({}, ...organizationPermissionGroups.map(([, labels]) => labels));
 
 function OrganizationMembers({ organizationId, members, canView, canEdit, canManage, onInvite, onRemove, onSaved, canManageManagers, organizations, onOpenOrganization }) {
   const accessUrl = '/organizations/' + organizationId + '/access';
