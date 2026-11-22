@@ -4,6 +4,7 @@ import { authenticate, canAccessOrgDirectly } from './access.js';
 import { authorizeRegulation, canReadVersion, listAccessiblePinnedContexts, isRetiredDemoRegulation } from './regulationAccess.js';
 import { query, withTransaction, body, id, route, ok, one, insertId } from './shared.js';
 import { ForbiddenError, ValidationError } from '../utils/errors.js';
+import { notifyUserByEmail } from '../utils/mailer.js';
 
 const router=Router();router.use(authenticate);
 const actor=req=>Number(req.user.userId),num=z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -78,9 +79,18 @@ router.post('/regulations/versions/:id/shares',route(async(req,res)=>{
   if((await db(`SELECT id FROM app.regulation_shares WHERE regulation_id=$1 AND status='PENDING'
     AND (recipient_organization_id=$2 OR recipient_user_id=$3)`,[r.id,org,user])).rows.length)
     throw new ValidationError('Đã có lời chia sẻ đang chờ.');
-  return insertId(client,'regulation_shares','regulation_id,regulation_version_id,recipient_organization_id,recipient_user_id,shared_by_user_id','$1,$2,$3,$4,$5',[r.id,versionId,org,user,sender]);
+  const shareId=await insertId(client,'regulation_shares','regulation_id,regulation_version_id,recipient_organization_id,recipient_user_id,shared_by_user_id','$1,$2,$3,$4,$5',[r.id,versionId,org,user,sender]);
+  return { shareId, regulationName: r.name, versionLabel: v.version_label };
  });
- ok(res,await one('SELECT * FROM app.regulation_shares WHERE id=$1',[key]),201);
+ if(b.recipient_email){
+  notifyUserByEmail({
+   email: b.recipient_email,
+   subject: `Bạn được chia sẻ quy chế: ${key.regulationName}`,
+   text: `Quy chế "${key.regulationName}" (phiên bản ${key.versionLabel}) vừa được chia sẻ tới bạn. Hãy đăng nhập vào Kho quy chế để xem và phản hồi.`,
+   path: '/regulations',
+  });
+ }
+ ok(res,await one('SELECT * FROM app.regulation_shares WHERE id=$1',[key.shareId]),201);
 }));
 router.get('/regulations/shares',route(async(req,res)=>{
  const user=actor(req),items=[];

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import crypto from 'node:crypto';
 import { query, withTransaction } from '../utils/dbHelper.js';
 import { hashPassword, comparePassword, generateAccessToken } from '../utils/crypto.js';
+import { isEmailConfigured, notifyUserByEmail, sendEmail } from '../utils/mailer.js';
 import config from '../config/env.js';
 import { AppError, ValidationError, UnauthorizedError, ForbiddenError, NotFoundError, ConflictError } from '../utils/errors.js';
 import { authenticate, authorizeOrg, canAccessOrg, canAccessOrgDirectly, hasGlobalRole, permissions } from './access.js';
@@ -75,13 +76,21 @@ router.post('/auth/logout',route(async(req,res)=>{
 router.post('/auth/forgot-password',route(async(req,res)=>{
   const b=input(z.object({email:z.string().trim().email().max(254)}),req.body);
   let base; try { base=new URL(config.APP_PUBLIC_URL); } catch { throw new AppError('Chưa cấu hình email khôi phục mật khẩu',503,'RESET_UNAVAILABLE'); }
-  if(!config.RESET_EMAIL_API_KEY||!config.RESET_EMAIL_FROM||!['http:','https:'].includes(base.protocol)||(config.NODE_ENV==='production'&&base.protocol!=='https:')||base.username||base.password||base.search||base.hash) throw new AppError('Chưa cấu hình email khôi phục mật khẩu',503,'RESET_UNAVAILABLE');
+  if(!isEmailConfigured()||!['http:','https:'].includes(base.protocol)||(config.NODE_ENV==='production'&&base.protocol!=='https:')||base.username||base.password||base.search||base.hash) throw new AppError('Chưa cấu hình email khôi phục mật khẩu',503,'RESET_UNAVAILABLE');
   const u=(await query(`SELECT id,email FROM app.users WHERE normalized_email=LOWER($1) AND account_status='ACTIVE'`,[b.email])).rows[0];
   if(u) {
     const raw=crypto.randomBytes(48).toString('hex');
     await query(`INSERT INTO app.auth_tokens(user_id,token_hash,purpose,expires_at) VALUES($1,$2,'RESET_PASSWORD',DATEADD(minute,30,SYSUTCDATETIME()))`,[u.id,hash(raw)]);
     const url=new URL('reset-password',base.href.endsWith('/')?base.href:`${base.href}/`); url.hash=new URLSearchParams({token:raw}).toString();
-    try { const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.RESET_EMAIL_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:config.RESET_EMAIL_FROM,to:[u.email],subject:'Đặt lại mật khẩu',text:`Liên kết có hiệu lực 30 phút: ${url.href}`}),signal:AbortSignal.timeout(10000)}); if(!r.ok) throw new Error(); } catch { console.error('Không thể gửi email khôi phục mật khẩu'); }
+    try {
+      await sendEmail({
+        to: u.email,
+        subject: 'Đặt lại mật khẩu - Smart Achievement Vault',
+        text: `Bạn đã yêu cầu đặt lại mật khẩu. Liên kết sau có hiệu lực trong 30 phút:\n${url.href}`,
+      });
+    } catch (err) {
+      console.error('Không thể gửi email khôi phục mật khẩu:', err?.message || err);
+    }
   } ok(res,{message:'Nếu email tồn tại, hướng dẫn khôi phục sẽ được gửi.'});
 }));
 router.post('/auth/reset-password',route(async(req,res)=>{
@@ -113,7 +122,14 @@ router.post('/auth/change-password',route(async(req,res)=>{
     await db(`UPDATE app.auth_sessions SET revoked_at=COALESCE(revoked_at,SYSUTCDATETIME()) WHERE user_id=$1`,[req.user.userId]);
     await db(`UPDATE app.auth_tokens SET consumed_at=SYSUTCDATETIME() WHERE user_id=$1 AND consumed_at IS NULL`,[req.user.userId]);
     await audit(db,req.user.userId,null,'PASSWORD_CHANGED','users',req.user.userId);
-  }); clearCookie(res); ok(res,{changed:true,reauthenticate:true});
+  });
+  notifyUserByEmail({
+    userId: req.user.userId,
+    subject: 'Cảnh báo bảo mật: Mật khẩu đã được thay đổi',
+    text: 'Mật khẩu tài khoản Smart Achievement Vault của bạn vừa được thay đổi thành công. Nếu không phải bạn thực hiện, vui lòng dùng chức năng Quên mật khẩu để đặt lại ngay.',
+    path: '/me/profile',
+  });
+  clearCookie(res); ok(res,{changed:true,reauthenticate:true});
 }));
 
 const managerPermission=z.object({permissionCode:z.enum(permissions),includeDescendants:z.boolean().default(false)}).strict();
@@ -201,21 +217,50 @@ async function hasCurrentMembership(db,org,user) {
 router.post('/organizations/:id/join-requests',route(async(req,res)=>{
   const org=ident(req.params.id),user=req.user.userId;
   const b=input(z.object({reason:text(500).optional()}).strict(),req.body);
-  const request=await withTransaction(async({query:db})=>{
-    await activeOrg(db,org,true);
+  const { request, orgName, requesterName, managerIds }=await withTransaction(async({query:db})=>{
+    const o=await activeOrg(db,org,true);
     if(await hasCurrentMembership(db,org,user)) throw new ConflictError('Bạn đã là thành viên');
     if((await db("SELECT id FROM app.membership_join_requests WHERE organization_id=$1 AND user_id=$2 AND status='PENDING'",[org,user])).rows.length)
       throw new ConflictError('Bạn đã có yêu cầu đang chờ');
-    return one(db,`INSERT INTO app.membership_join_requests(organization_id,user_id,reason)
+    const created=await one(db,`INSERT INTO app.membership_join_requests(organization_id,user_id,reason)
       OUTPUT INSERTED.* VALUES($1,$2,$3)`,[org,user,b.reason??null]);
+    const requester=(await db('SELECT full_name FROM app.person_profiles WHERE user_id=$1',[user])).rows[0];
+    const managers=(await db(`
+      WITH ancestors AS (
+        SELECT id, parent_id, 0 AS depth FROM app.organizations WHERE id=$1 AND status='ACTIVE'
+        UNION ALL
+        SELECT o.id, o.parent_id, a.depth + 1 FROM app.organizations o JOIN ancestors a ON a.parent_id=o.id WHERE o.status='ACTIVE'
+      )
+      SELECT DISTINCT g.user_id
+      FROM ancestors a
+      JOIN app.org_access_grants g ON g.organization_id=a.id
+      JOIN app.users u ON u.id=g.user_id AND u.account_status='ACTIVE'
+      WHERE g.permission_code='MEMBERS_MANAGE'
+        AND (a.depth=0 OR g.include_descendants=1)
+        AND g.valid_from<=SYSUTCDATETIME() AND (g.valid_to IS NULL OR g.valid_to>SYSUTCDATETIME())
+        AND g.user_id<>$2
+      OPTION(MAXRECURSION 32767)
+    `,[org,user])).rows.map(m=>Number(m.user_id));
+    for(const managerId of managers){
+      await notify(db,managerId,user,org,'ORGANIZATION_MESSAGE',`Có đơn xin gia nhập ${o.name}`,`${requester?.full_name || 'Một người dùng'} đã gửi yêu cầu gia nhập tổ chức "${o.name}".`);
+    }
+    return { request: created, orgName: o.name, requesterName: requester?.full_name || 'Một người dùng', managerIds: managers };
   });
+  for(const managerId of managerIds){
+    notifyUserByEmail({
+      userId: managerId,
+      subject: `Đơn xin gia nhập mới tại ${orgName}`,
+      text: `${requesterName} vừa gửi yêu cầu xin gia nhập tổ chức "${orgName}"${b.reason ? ` (Lý do: ${b.reason})` : ''}. Vui lòng đăng nhập để xem xét và phê duyệt.`,
+      path: '/organizations',
+    });
+  }
   ok(res,request,201);
 }));
 router.post('/organizations/:id/join-requests/:requestId/respond',route(async(req,res)=>{
   const org=ident(req.params.id),key=ident(req.params.requestId),actor=req.user.userId;
   const {accept}=input(z.object({accept:z.boolean()}).strict(),req.body);
-  await withTransaction(async({query:db})=>{
-    await activeOrg(db,org,true);
+  const { userId: targetUserId, orgName }=await withTransaction(async({query:db})=>{
+    const o=await activeOrg(db,org,true);
     await authorizeOrg(actor,org,'MEMBERS_MANAGE',db);
     const r=await one(db,'SELECT * FROM app.membership_join_requests WITH(UPDLOCK,HOLDLOCK) WHERE id=$1 AND organization_id=$2',[key,org]);
     if(r.status!=='PENDING') throw new ConflictError('Yêu cầu đã được xử lý');
@@ -227,6 +272,15 @@ router.post('/organizations/:id/join-requests/:requestId/respond',route(async(re
       await db('INSERT INTO app.memberships(organization_id,user_id,join_request_id) VALUES($1,$2,$3)',[org,r.user_id,key]);
     await notify(db,r.user_id,actor,org,'ORGANIZATION_MESSAGE',accept?'Yêu cầu gia nhập đã được chấp nhận':'Yêu cầu gia nhập đã bị từ chối');
     await audit(db,actor,org,accept?'JOIN_REQUEST_ACCEPTED':'JOIN_REQUEST_DECLINED','membership_join_requests',key);
+    return { userId: r.user_id, orgName: o.name };
+  });
+  notifyUserByEmail({
+    userId: targetUserId,
+    subject: accept ? `Yêu cầu gia nhập ${orgName} đã được chấp nhận` : `Yêu cầu gia nhập ${orgName} đã bị từ chối`,
+    text: accept
+      ? `Yêu cầu gia nhập tổ chức "${orgName}" của bạn đã được chấp nhận.`
+      : `Yêu cầu gia nhập tổ chức "${orgName}" của bạn đã bị từ chối.`,
+    path: '/organizations',
   });
   ok(res,{accepted:accept});
 }));
@@ -246,7 +300,14 @@ router.post('/organizations/:id/invitations',route(async(req,res)=>{
     const i=await one(db,`INSERT INTO app.membership_invitations(organization_id,invitee_user_id,invited_by_user_id,title,expires_at) OUTPUT INSERTED.* VALUES($1,$2,$3,$4,DATEADD(day,7,SYSUTCDATETIME()))`,[org,u.id,req.user.userId,b.title||null]);
     await notify(db,u.id,req.user.userId,org,'MEMBERSHIP_INVITATION','Bạn có lời mời tham gia tổ chức');
     await audit(db,req.user.userId,org,'MEMBER_INVITED','membership_invitations',i.id); return i;
-  }); ok(res,inv,201);
+  });
+  notifyUserByEmail({
+    email: b.email,
+    subject: 'Bạn có lời mời tham gia tổ chức - Smart Achievement Vault',
+    text: `Bạn vừa nhận được lời mời tham gia tổ chức${b.title ? ` (${b.title})` : ''}. Vui lòng đăng nhập để xem và phản hồi lời mời (hiệu lực 7 ngày).`,
+    path: '/organizations',
+  });
+  ok(res,inv,201);
 }));
 router.post('/invitations/:id/respond',route(async(req,res)=>{
   const id=ident(req.params.id),b=input(z.object({accept:z.boolean()}),req.body);
@@ -445,7 +506,16 @@ router.post('/organizations/:id/notifications',route(async(req,res)=>{
     if(b.userIds.some(u=>!scope.includes(u))) throw new ForbiddenError('Người nhận nằm ngoài phạm vi thành viên');
     for(const u of new Set(b.userIds)) await notify(db,u,req.user.userId,org,'ORGANIZATION_MESSAGE',b.title,b.body||null);
     await audit(db,req.user.userId,org,'MEMBERS_NOTIFIED','organizations',org,{count:new Set(b.userIds).size});
-  }); ok(res,{sent:new Set(b.userIds).size});
+  });
+  for(const u of new Set(b.userIds)) {
+    notifyUserByEmail({
+      userId: u,
+      subject: b.title,
+      text: b.body || b.title,
+      path: '/organizations',
+    });
+  }
+  ok(res,{sent:new Set(b.userIds).size});
 }));
 // A dedicated guard calls next; a terminal async route helper intentionally does not.
 router.use('/admin',async(req,res,next)=>{try{if(!await hasGlobalRole(req.user.userId,'SYSTEM_ADMIN')) throw new ForbiddenError();next();}catch(e){next(e);}});
@@ -456,12 +526,22 @@ router.get('/admin/users',route(async(req,res)=>{
 router.patch('/admin/users/:id',route(async(req,res)=>{
   const uid=ident(req.params.id),b=input(z.object({accountStatus:z.enum(['ACTIVE','DISABLED'])}),req.body);
   if(uid===Number(req.user.userId)&&b.accountStatus!=='ACTIVE') throw new ConflictError('Không thể tự vô hiệu hóa tài khoản');
-  await withTransaction(async({query:db})=>{
-    await one(db,`SELECT id FROM app.users WITH(UPDLOCK,HOLDLOCK) WHERE id=$1`,[uid]);
+  const targetEmail = await withTransaction(async({query:db})=>{
+    const u=await one(db,`SELECT id,email FROM app.users WITH(UPDLOCK,HOLDLOCK) WHERE id=$1`,[uid]);
     await db(`UPDATE app.users SET account_status=$1,updated_at=SYSUTCDATETIME() WHERE id=$2`,[b.accountStatus,uid]);
     if(b.accountStatus!=='ACTIVE') await db(`UPDATE app.auth_sessions SET revoked_at=COALESCE(revoked_at,SYSUTCDATETIME()) WHERE user_id=$1`,[uid]);
     await audit(db,req.user.userId,null,'ACCOUNT_STATUS_CHANGED','users',uid,b);
-  }); ok(res,{id:uid,account_status:b.accountStatus});
+    return u.email;
+  });
+  notifyUserByEmail({
+    email: targetEmail,
+    subject: b.accountStatus === 'DISABLED' ? 'Thông báo: Tài khoản đã bị vô hiệu hóa' : 'Thông báo: Tài khoản đã được kích hoạt lại',
+    text: b.accountStatus === 'DISABLED'
+      ? 'Tài khoản Smart Achievement Vault của bạn đã bị quản trị viên vô hiệu hóa. Vui lòng liên hệ quản trị viên nếu cần hỗ trợ.'
+      : 'Tài khoản Smart Achievement Vault của bạn đã được kích hoạt lại. Bạn có thể đăng nhập để tiếp tục sử dụng.',
+    path: '/login',
+  });
+  ok(res,{id:uid,account_status:b.accountStatus});
 }));
 router.get('/admin/global-roles',route(async(req,res)=>ok(res,(await query(`SELECT g.*,u.email,p.full_name FROM app.global_role_grants g JOIN app.users u ON u.id=g.user_id JOIN app.person_profiles p ON p.user_id=g.user_id WHERE g.valid_from<=SYSUTCDATETIME() AND (g.valid_to IS NULL OR g.valid_to>SYSUTCDATETIME()) ORDER BY g.id DESC`)).rows)));
 router.post('/admin/global-roles',route(async(req,res)=>{

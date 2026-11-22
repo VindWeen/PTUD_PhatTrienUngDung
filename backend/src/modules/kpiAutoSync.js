@@ -1,6 +1,7 @@
 import { query, withTransaction } from '../utils/dbHelper.js';
 import { insertId, parseJson } from './shared.js';
 import { evaluateRule } from './intelligenceEvaluator.js';
+import { notifyUserByEmail } from '../utils/mailer.js';
 
 /**
  * Tự động đồng bộ tiến độ các mục tiêu KPI được tạo từ tiêu chí còn thiếu (source_result_id)
@@ -75,16 +76,24 @@ export async function syncAchievementLinkedKpis(userId, dbClient = null) {
       }
 
       if (nextStatus === 'COMPLETED' && goal.status !== 'COMPLETED') {
+        const title = 'Mục tiêu KPI đã đạt 100% — Hãy đối chiếu lại danh hiệu';
+        const body = `Bạn đã bổ sung đủ thành tích cho mục tiêu "${goal.title}". Hãy vào trang Đối chiếu quy chế để kiểm tra lại và xuất hồ sơ minh chứng (.zip).`;
         await db(
           `INSERT INTO app.notifications(recipient_user_id, notification_type, title, body, payload_json)
            VALUES($1, 'KPI_READY_FOR_RECHECK', $2, $3, $4)`,
           [
             userId,
-            'Mục tiêu KPI đã đạt 100% — Hãy đối chiếu lại danh hiệu',
-            `Bạn đã bổ sung đủ thành tích cho mục tiêu "${goal.title}". Hãy vào trang Đối chiếu quy chế để kiểm tra lại và xuất hồ sơ minh chứng (.zip).`,
+            title,
+            body,
             JSON.stringify({ goalId: goal.id, regulationVersionId: goal.regulation_version_id }),
           ],
         );
+        notifyUserByEmail({
+          userId,
+          subject: title,
+          text: body,
+          path: '/me/ai-forecast',
+        });
       }
 
       updated.push({ goalId: goal.id, currentValue, status: nextStatus });

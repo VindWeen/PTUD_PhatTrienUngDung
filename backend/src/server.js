@@ -1,6 +1,7 @@
 import app from './app.js';
 import config from './config/env.js';
 import { connectDB, closeDB } from './config/database.js';
+import { startReminderScheduler, stopReminderScheduler } from './modules/reminderScheduler.js';
 
 let server;
 
@@ -26,9 +27,12 @@ async function bootstrap() {
     console.log(`================================================================`);
   });
 
+  startReminderScheduler();
+
   // 3. Xử lý tắt máy chủ an toàn (Graceful Shutdown)
   const shutdown = async (signal) => {
     console.log(`\n🛑 Nhận tín hiệu ${signal}. Đang đóng các kết nối an toàn...`);
+    stopReminderScheduler();
     if (server) {
       server.close(() => {
         console.log('🔌 Đã dừng máy chủ HTTP Express.');

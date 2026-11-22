@@ -45,6 +45,12 @@ const envSchema = z.object({
 
   RESET_EMAIL_API_KEY: z.string().default(''),
   RESET_EMAIL_FROM: z.string().default(''),
+  SMTP_HOST: z.string().trim().default('smtp.gmail.com'),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  SMTP_SECURE: z.preprocess((val) => val === 'true' || val === true || val === '1', z.boolean()).default(true),
+  SMTP_USER: z.string().trim().default(''),
+  SMTP_PASS: z.string().trim().default(''),
+  SMTP_FROM: z.string().trim().default(''),
   APP_PUBLIC_URL: z.string().default(''),
 
   // Storage

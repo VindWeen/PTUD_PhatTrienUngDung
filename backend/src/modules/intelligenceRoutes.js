@@ -7,6 +7,7 @@ import { ForbiddenError, ValidationError, NotFoundError } from '../utils/errors.
 import { canManageRegulation, authorizeRegulation, canReadVersion, canUseVersion, listAccessiblePinnedContexts, isRetiredDemoRegulation } from './regulationAccess.js';
 import { ruleSchema, applicabilitySchema, aggregationSchema, evaluateVersion } from './intelligenceEvaluator.js';
 import { evaluateDirectWithAI } from './aiDirectEvaluator.js';
+import { notifyUserByEmail } from '../utils/mailer.js';
 
 const router=Router();
 router.use(authenticate);
@@ -86,17 +87,28 @@ for(const kind of ['groups','criteria']){
  router.patch(`/regulations/${kind}/:id`,route(async(req,res)=>{const key=id(req.params.id);await manageChild(req,table,key);const b=body(schema.partial(),req);await withTransaction(async({query:db})=>{const d=await one(`SELECT * FROM app.${table} WHERE id=$1`,[key],db);await draft(d.regulation_version_id,db);const v={...d,...b};if(kind==='groups')await db(`UPDATE app.${table} SET code=$2,title=$3,operator=$4,is_required=$5,sort_order=$6 WHERE id=$1`,[key,v.code,v.title,v.operator,v.is_required,v.sort_order]);else await db(`UPDATE app.${table} SET code=$2,title=$3,description=$4,criterion_group_id=$5,rule_json=$6,source_reference=$7,is_required=$8,is_exclusion=$9,sort_order=$10,coverage_status=$11,provenance_json=$12 WHERE id=$1`,[key,v.code,v.title,v.description??null,v.criterion_group_id??null,b.rule?json(b.rule):d.rule_json,v.source_reference,v.is_required,v.is_exclusion,v.sort_order,v.coverage_status,b.provenance?json(b.provenance):d.provenance_json]);});ok(res,await one(`SELECT * FROM app.${table} WHERE id=$1`,[key]));}));
  router.delete(`/regulations/${kind}/:id`,route(async(req,res)=>{const key=id(req.params.id);await manageChild(req,table,key);await withTransaction(async({query:db})=>{const d=await one(`SELECT * FROM app.${table} WHERE id=$1`,[key],db);await draft(d.regulation_version_id,db);await db(`DELETE app.${table} WHERE id=$1`,[key]);});ok(res,{id:key});}));
 }
-router.post('/regulations/versions/:id/publish',route(async(req,res)=>{const key=id(req.params.id);await manageVersion(req,key,query,'REGULATIONS_PUBLISH');await withTransaction(async({query:db})=>{await draft(key,db,false);const v=await versionDetail(key,db);if((await db('SELECT id FROM app.regulation_source_files WHERE regulation_version_id=$1',[key])).rows.length&&!v.ai_reviewed_at)throw new ValidationError('Cần kiểm tra nguồn và xác nhận bộ tiêu chí trước khi công bố.');applicabilitySchema.parse(v.applicability);aggregationSchema.parse(v.aggregation);if(!v.criteria.length)throw new ValidationError('Cần ít nhất một tiêu chí.');for(const c of v.criteria){ruleSchema.parse(c.rule);evaluateVersion(v,v.groups,[c],{person_type:'OTHER'},[],today());}for(const g of v.groups)if(g.is_required&&!v.criteria.some(c=>Number(c.criterion_group_id)===Number(g.id)))throw new ValidationError('Nhóm bắt buộc phải có tiêu chí.');await db("UPDATE app.regulation_versions SET publication_status='PUBLISHED',published_at=SYSUTCDATETIME(),published_by_user_id=$2 WHERE id=$1",[key,actor(req)]);
- await db(`WITH recipients AS (
+router.post('/regulations/versions/:id/publish',route(async(req,res)=>{const key=id(req.params.id);await manageVersion(req,key,query,'REGULATIONS_PUBLISH');const notified=await withTransaction(async({query:db})=>{await draft(key,db,false);const v=await versionDetail(key,db);if((await db('SELECT id FROM app.regulation_source_files WHERE regulation_version_id=$1',[key])).rows.length&&!v.ai_reviewed_at)throw new ValidationError('Cần kiểm tra nguồn và xác nhận bộ tiêu chí trước khi công bố.');applicabilitySchema.parse(v.applicability);aggregationSchema.parse(v.aggregation);if(!v.criteria.length)throw new ValidationError('Cần ít nhất một tiêu chí.');for(const c of v.criteria){ruleSchema.parse(c.rule);evaluateVersion(v,v.groups,[c],{person_type:'OTHER'},[],today());}for(const g of v.groups)if(g.is_required&&!v.criteria.some(c=>Number(c.criterion_group_id)===Number(g.id)))throw new ValidationError('Nhóm bắt buộc phải có tiêu chí.');await db("UPDATE app.regulation_versions SET publication_status='PUBLISHED',published_at=SYSUTCDATETIME(),published_by_user_id=$2 WHERE id=$1",[key,actor(req)]);
+ const inserted=(await db(`WITH recipients AS (
  SELECT a.user_id FROM app.regulation_adoptions a WHERE a.regulation_id=$4 AND a.user_id IS NOT NULL AND a.regulation_version_id<>$1
  UNION SELECT g.user_id FROM app.regulation_adoptions a JOIN app.org_access_grants g ON g.organization_id=a.organization_id
  WHERE a.regulation_id=$4 AND a.regulation_version_id<>$1 AND g.permission_code IN ('REGULATIONS_ADOPT','REGULATIONS_UPDATE')
  AND g.valid_from<=SYSUTCDATETIME() AND (g.valid_to IS NULL OR g.valid_to>SYSUTCDATETIME())
  UNION SELECT a.adopted_by_user_id FROM app.regulation_adoptions a JOIN app.global_role_grants g ON g.user_id=a.adopted_by_user_id WHERE a.regulation_id=$4 AND a.regulation_version_id<>$1 AND g.role_code='SYSTEM_ADMIN' AND g.valid_from<=SYSUTCDATETIME() AND (g.valid_to IS NULL OR g.valid_to>SYSUTCDATETIME())
  ) INSERT app.notifications(recipient_user_id,sender_user_id,notification_type,title,body,payload_json,deduplication_key)
+ OUTPUT INSERTED.recipient_user_id
  SELECT DISTINCT r.user_id,$2,'REGULATION_UPDATED',N'Quy chế có phiên bản mới',N'Phiên bản đang dùng được giữ nguyên. Kiểm tra trước khi cập nhật.',$3,CONCAT('regulation-version:',CONVERT(varchar(30),$1)) FROM recipients r JOIN app.users u ON u.id=r.user_id WHERE u.account_status='ACTIVE'
- AND NOT EXISTS(SELECT 1 FROM app.notifications n WHERE n.recipient_user_id=r.user_id AND n.deduplication_key=CONCAT('regulation-version:',CONVERT(varchar(30),$1))) OPTION(MAXRECURSION 32767)`,[key,actor(req),json({regulation_id:v.regulation_id,regulation_version_id:key}),v.regulation_id]);
- });ok(res,await versionDetail(key));}));
+ AND NOT EXISTS(SELECT 1 FROM app.notifications n WHERE n.recipient_user_id=r.user_id AND n.deduplication_key=CONCAT('regulation-version:',CONVERT(varchar(30),$1))) OPTION(MAXRECURSION 32767)`,[key,actor(req),json({regulation_id:v.regulation_id,regulation_version_id:key}),v.regulation_id])).rows;
+ return { regulationId: v.regulation_id, versionLabel: v.version_label, userIds: inserted.map(x=>Number(x.recipient_user_id)) };
+ });
+ for(const uid of notified.userIds){
+  notifyUserByEmail({
+   userId: uid,
+   subject: `Quy chế có phiên bản mới (${notified.versionLabel})`,
+   text: 'Quy chế bạn đang áp dụng vừa có phiên bản mới được công bố. Phiên bản đang dùng của bạn vẫn được giữ nguyên; bạn có thể vào Kho quy chế để kiểm tra và cập nhật.',
+   path: `/regulations/${notified.regulationId}`,
+  });
+ }
+ ok(res,await versionDetail(key));}));
 
 async function inputSnapshot(subject,db=query){const profile=(await db('SELECT user_id,person_type,attributes_json FROM app.person_profiles WHERE user_id=$1',[subject])).rows[0]??null;const achievements=(await db('SELECT id,achievement_type_id,title,description,achieved_at,period_start,period_end,issuer,level_code,attributes_json,updated_at FROM app.achievements WHERE owner_user_id=$1 AND deleted_at IS NULL ORDER BY id',[subject])).rows.map(a=>({...a,attributes:parseJson(a.attributes_json)}));return {profile,achievements};}
 async function assertSubject(req,subject,orgId,permission,db=query){if(subject===actor(req))return;if(!orgId)throw new ForbiddenError();await authorizeOrg(actor(req),orgId,permission,db);const membership=(await db('SELECT TOP(1) id FROM app.memberships WHERE user_id=$1 AND organization_id=$2 AND valid_from<=SYSUTCDATETIME() AND (valid_to IS NULL OR valid_to>SYSUTCDATETIME())',[subject,orgId])).rows[0];if(!membership)throw new ForbiddenError();}
@@ -255,9 +267,18 @@ router.post('/organizations/units/:id/assessment-notifications',route(async(req,
    "INSERT app.notifications(recipient_user_id,sender_user_id,organization_id,notification_type,title,body,payload_json,deduplication_key) OUTPUT INSERTED.id,INSERTED.created_at VALUES($1,$2,$3,'ASSESSMENT_RESULT',$4,$5,$6,$7)",
    [first.subject_user_id,actor(req),organizationId,'Kết quả đối chiếu quy chế',text,json({runIds:ids,deadline}),deduplicationKey]
   )).rows[0];
-  return {id:inserted.id,sentAt:inserted.created_at,alreadySent:false};
+  return {id:inserted.id,sentAt:inserted.created_at,alreadySent:false,subjectUserId:first.subject_user_id,emailBody:text};
  });
- ok(res,value);
+ if(!value.alreadySent){
+  notifyUserByEmail({
+   userId: value.subjectUserId,
+   subject: 'Kết quả đối chiếu quy chế - Smart Achievement Vault',
+   text: value.emailBody,
+   path: '/me/ai-forecast',
+  });
+ }
+ const {subjectUserId:_,emailBody:__,...response}=value;
+ ok(res,response);
 }));
 
 router.post('/ai/evaluations/structured/:id/notify',route(async(req,res)=>{
@@ -271,6 +292,12 @@ router.post('/ai/evaluations/structured/:id/notify',route(async(req,res)=>{
   ? 'Bạn đã đạt các tiêu chí kiểm tra của '+regulation.name+'. Hãy xuất và chuẩn bị minh chứng để nộp.'
   : 'Kết quả kiểm tra '+regulation.name+': '+run.completion_percent+'%. Tiêu chí cần bổ sung: '+missing+'. Bạn có thể kiểm tra hồ sơ và lập KPI.';
  await query("INSERT INTO app.notifications(recipient_user_id,sender_user_id,organization_id,notification_type,title,body) VALUES($1,$2,$3,'ASSESSMENT_RESULT',$4,$5)",[run.subject_user_id,actor(req),run.organization_id,'Kết quả kiểm tra quy chế',text]);
+ notifyUserByEmail({
+  userId: run.subject_user_id,
+  subject: `Kết quả kiểm tra quy chế: ${regulation.name}`,
+  text,
+  path: '/me/ai-forecast',
+ });
  ok(res,{sent:true});
 }));
 
