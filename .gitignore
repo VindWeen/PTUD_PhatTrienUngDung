@@ -13,8 +13,8 @@ storage/*
 !storage/.gitkeep
 backend/storage/*
 !backend/storage/.gitkeep
-outputs/
 .npm-cache/
 backups/*
 !backups/.gitkeep
+docs/reports/
 
