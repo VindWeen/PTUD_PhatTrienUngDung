@@ -57,7 +57,16 @@ const envSchema = z.object({
   STORAGE_DIR: z.string().optional(),
   MAX_FILE_SIZE_BYTES: z.coerce.number().int().default(10485760),
 
-  // AI Provider Adapter (W3-Q3)
+  // AI Provider Adapter (DeepSeek primary, legacy providers kept as fallback)
+  DEEPSEEK_API_KEY: z.string().trim().default(''),
+  DEEPSEEK_BASE_URL: z.string().trim().default('https://api.deepseek.com').refine((value) => {
+    if (!value) return true;
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash;
+    } catch { return false; }
+  }, 'DEEPSEEK_BASE_URL phải là URL HTTPS, không chứa credentials/query/fragment'),
+  DEEPSEEK_MODEL: z.string().trim().default('deepseek-flash'),
   AI_POOL_URL: z.string().trim().default('').refine((value) => {
     if (!value) return true;
     try {
@@ -67,7 +76,7 @@ const envSchema = z.object({
   }, 'AI_POOL_URL phải là URL HTTPS, không chứa credentials/query/fragment'),
   AI_POOL_TOKEN: z.string().trim().default(''),
   AI_POOL_MODE: z.enum(['auto', 'groq', 'openrouter']).default('auto'),
-  AI_PROVIDER: z.enum(['groq', 'openrouter']).default('groq'),
+  AI_PROVIDER: z.enum(['deepseek', 'groq', 'openrouter']).default('deepseek'),
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().default('llama-3.1-8b-instant'),
   GROQ_VISION_MODEL: z.string().default('llama-3.2-11b-vision-preview'),
@@ -75,7 +84,7 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().default('gemini-1.5-flash'),
   OPENROUTER_API_KEY: z.string().optional(),
   OPENROUTER_MODEL: z.string().default('meta-llama/llama-3.2-3b-instruct:free'),
-  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).default(15000),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).default(45000),
 });
 
 let parsedConfig;

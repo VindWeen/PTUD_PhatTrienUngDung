@@ -1,5 +1,6 @@
 import regulationSourceRoutes from './modules/regulationSourceRoutes.js';
 import regulationDistributionRoutes from './modules/regulationDistributionRoutes.js';
+import ingestionRoutes from './modules/ingestionRoutes.js';
 import express from 'express';
 import identityRoutes from './modules/identityRoutes.js';
 import intelligenceRoutes from './modules/intelligenceRoutes.js';
@@ -65,6 +66,7 @@ app.use(`${apiPrefix}/health`, healthRoutes);
 // Auth Routes
 app.use(apiPrefix, identityRoutes);
 app.use(apiPrefix, vaultRoutes);
+app.use(apiPrefix, ingestionRoutes);
 app.use(apiPrefix, regulationSourceRoutes);
 app.use(apiPrefix, regulationDistributionRoutes);
 app.use(apiPrefix, intelligenceRoutes);

@@ -48,19 +48,19 @@ export async function listAccessiblePinnedContexts(userId, db=query) {
     a.organization_id,CAST(NULL AS bigint) AS member_organization_id,'PERSONAL' AS context_type,
     r.name,r.code,v.version_label,v.effective_from,v.effective_to
   FROM app.regulation_adoptions a JOIN app.regulations r ON r.id=a.regulation_id JOIN app.regulation_versions v ON v.id=a.regulation_version_id
-  WHERE a.user_id=$1 AND v.publication_status='PUBLISHED'
+  WHERE a.user_id=$1 AND v.publication_status='PUBLISHED' AND r.archived_at IS NULL
   UNION
   SELECT a.id,a.regulation_id,a.regulation_version_id,a.source_type,a.organization_id,m.member_organization_id,'ORGANIZATION',
     r.name,r.code,v.version_label,v.effective_from,v.effective_to
   FROM member_ancestors m JOIN app.regulation_adoptions a ON a.organization_id=m.id
   JOIN app.regulations r ON r.id=a.regulation_id JOIN app.regulation_versions v ON v.id=a.regulation_version_id
-  WHERE v.publication_status='PUBLISHED' AND
+  WHERE v.publication_status='PUBLISHED' AND r.archived_at IS NULL AND
     (m.id=m.member_organization_id OR a.source_type<>'OWNED' OR r.is_internal=1 OR r.is_public=1)
   UNION
   SELECT CAST(NULL AS bigint),r.id,v.id,'OWNED',CAST(NULL AS bigint),CAST(NULL AS bigint),'OWNER',
     r.name,r.code,v.version_label,v.effective_from,v.effective_to
   FROM app.regulations r JOIN app.regulation_versions v ON v.regulation_id=r.id
-  WHERE r.owner_type='PERSONAL' AND COALESCE(r.owner_user_id,r.created_by_user_id)=$1 AND v.publication_status='PUBLISHED'
+  WHERE r.owner_type='PERSONAL' AND COALESCE(r.owner_user_id,r.created_by_user_id)=$1 AND v.publication_status='PUBLISHED' AND r.archived_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM app.regulation_personal_exclusions e WHERE e.user_id=$1 AND e.regulation_version_id=v.id)
     AND NOT EXISTS (SELECT 1 FROM app.regulation_adoptions a WHERE a.user_id=$1 AND a.regulation_version_id=v.id)
   OPTION(MAXRECURSION 32767)`,[userId])).rows;

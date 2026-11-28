@@ -4,6 +4,7 @@ import http from 'node:http';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import app from '../src/app.js';
+import config from '../src/config/env.js';
 import { Pool, getDbPoolConfig, setPool } from '../src/config/database.js';
 import { discardSource } from '../src/modules/regulationSources.js';
 
@@ -36,8 +37,14 @@ test('SQL Server scanned-source transcription requires explicit consent, resets 
     form.append('file',new Blob([scannedPdf()]),'scan.pdf');form.append('isDemo','true');
     const uploaded=await call(url,{method:'POST',form,status:201});assert.equal(uploaded.extractionMethod,'AUTO');
     storageKey=(await client.query('SELECT storage_key FROM app.regulation_source_files WHERE id=$1',[uploaded.id])).rows[0].storage_key;
-    await call(`${url}/extract`,{method:'POST',status:400});
-    const failed=await call(url);assert.equal(failed.extractionStatus,'FAILED');assert.equal(failed.extractionMethod,'AUTO');
+    const ocrEnabled = Boolean(config.DEEPSEEK_API_KEY || process.env.DEEPSEEK_API_KEY);
+    if (ocrEnabled) {
+      const autoOcr = await call(`${url}/extract`, { method: 'POST', status: 200 });
+      assert.equal(autoOcr.extractionStatus, 'EXTRACTED');
+    } else {
+      await call(`${url}/extract`,{method:'POST',status:400});
+      const failed=await call(url);assert.equal(failed.extractionStatus,'FAILED');assert.equal(failed.extractionMethod,'AUTO');
+    }
     const text='DỮ LIỆU DEMO. Điều 1: hoàn thành hai hoạt động.';
     for(const data of [{text},{text,confirmed:false},{text:'   ',confirmed:true},{text:'a'.repeat(2_000_001),confirmed:true},{text:'bad\u0000text',confirmed:true}])await call(`${url}/text`,{method:'PATCH',data,status:400});
     await call(`${url}/text`,{session:outsider,method:'PATCH',data:{text,confirmed:true},status:403});
@@ -47,7 +54,11 @@ test('SQL Server scanned-source transcription requires explicit consent, resets 
     assert.ok((await client.query('SELECT ai_reviewed_at FROM app.regulation_versions WHERE id=$1',[version.id])).rows[0].ai_reviewed_at);
     await call(`${url}/text`,{method:'PATCH',data:{text:text+' Người tạo đã kiểm tra.',confirmed:true}});
     assert.equal((await client.query('SELECT ai_reviewed_at FROM app.regulation_versions WHERE id=$1',[version.id])).rows[0].ai_reviewed_at,null);
-    await call(`${url}/extract`,{method:'POST',status:400});assert.equal((await call(url)).extractionMethod,'AUTO');
+    if (ocrEnabled) {
+      await call(`${url}/extract`, { method: 'POST', status: 200 });
+    } else {
+      await call(`${url}/extract`,{method:'POST',status:400});assert.equal((await call(url)).extractionMethod,'AUTO');
+    }
     await call(`${url}/text`,{method:'PATCH',data:{text,confirmed:true}});
     await call(`/regulations/versions/${version.id}/criteria`,{method:'POST',status:201,data:{code:'C1',title:'Hai hoạt động',source_reference:'Điều 1 demo',rule:{type:'count',target:2}}});
     await call(`${url}/review`,{method:'POST',data:{confirmed:true}});

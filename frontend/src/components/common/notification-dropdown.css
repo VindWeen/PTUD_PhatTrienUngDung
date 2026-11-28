@@ -90,7 +90,7 @@
   padding: 4px 8px; 
   font-size: 11px; 
   font-weight: 700; 
-  color: #0f766e; 
+  color: #154696; 
   border-radius: 6px;
   transition: background 0.15s;
 }
@@ -99,7 +99,7 @@
 }
 
 .notification-panel button:disabled { opacity: .45; cursor: not-allowed; }
-.notification-panel button:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+.notification-panel button:focus-visible { outline: 2px solid #154696; outline-offset: 2px; }
 
 .notification-list {
   flex: 1;
@@ -115,7 +115,7 @@
   background: #fafbfc;
 }
 .notification-list article.is-unread { 
-  background: #f0fdfa; 
+  background: #eaf1fb; 
 }
 .notification-list h3 { 
   font-size: 13px; 
@@ -142,7 +142,7 @@
   font-size: 10px; 
 }
 .notification-list footer button { 
-  color: #0f766e; 
+  color: #154696; 
   font-weight: 700; 
   font-size: 11px;
   padding: 2px 6px; 
@@ -210,7 +210,7 @@
   border-color: #334155;
 }
 .dark .notification-toolbar button {
-  color: #2dd4bf;
+  color: #60a5fa;
 }
 .dark .notification-toolbar button:hover:not(:disabled) {
   background: #042f2e;
@@ -223,7 +223,7 @@
 }
 .dark .notification-list article.is-unread {
   background: #042f2e;
-  border-left-color: #0f766e;
+  border-left-color: #154696;
 }
 .dark .notification-list h3 {
   color: #f8fafc;
@@ -235,11 +235,11 @@
   color: #64748b;
 }
 .dark .notification-list footer button {
-  color: #2dd4bf;
+  color: #60a5fa;
   background: #042f2e;
 }
 .dark .notification-list footer button:hover:not(:disabled) {
-  background: #115e59;
+  background: #0f3573;
 }
 .dark .notification-empty strong {
   color: #f8fafc;
@@ -252,7 +252,7 @@
   color: #94a3b8;
 }
 
-.notification-unread-dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: #0f766e; margin-right: .25rem; vertical-align: .1em; }
+.notification-unread-dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: #154696; margin-right: .25rem; vertical-align: .1em; }
 .dark .notification-unread-dot { background: #79ded0; }
 
 .notification-list article > p { white-space: pre-wrap; overflow-wrap: anywhere; }

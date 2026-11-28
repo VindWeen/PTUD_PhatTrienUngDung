@@ -14,7 +14,7 @@ const nullableText = max => z.string().trim().max(max).nullable().optional();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value);
 const achSchema = z.object({ title: z.string().trim().min(1).max(300), description: nullableText(20000), achievedAt: day, achievementTypeId: z.number().int().positive().nullable().optional(), issuer: nullableText(300), levelCode: nullableText(80), attributes: z.record(z.unknown()).optional() }).strict();
 function achView(row) {
-  return { id: row.id, achievementId: row.id, title: row.title, description: row.description || '', achievedAt: row.achieved_at, achievementDate: row.achieved_at, recognitionYear: Number(String(row.achieved_at).slice(0,4)), achievementTypeId: row.achievement_type_id, typeName: row.type_name || '', issuer: row.issuer || '', levelCode: row.level_code || '', attributes: parseJson(row.attributes_json), deletedAt: row.deleted_at, createdAt: row.created_at, updatedAt: row.updated_at, evidenceCount: row.evidence_count || 0 };
+  return { id: row.id, achievementId: row.id, title: row.title, description: row.description || '', achievedAt: row.achieved_at, achievementDate: row.achieved_at, recognitionYear: Number(String(row.achieved_at).slice(0,4)), achievementTypeId: row.achievement_type_id, typeName: row.type_name || '', issuer: row.issuer || '', levelCode: row.level_code || '', attributes: parseJson(row.attributes_json), aiOrigin: Boolean(row.ai_origin), aiConfidence: row.ai_confidence || null, aiReviewedAt: row.ai_reviewed_at || null, deletedAt: row.deleted_at, createdAt: row.created_at, updatedAt: row.updated_at, evidenceCount: row.evidence_count || 0 };
 }
 const achProjection = `SELECT a.*,t.name AS type_name,(SELECT COUNT(*) FROM app.evidence_files f WHERE f.achievement_id=a.id AND f.deleted_at IS NULL) AS evidence_count FROM app.achievements a LEFT JOIN app.achievement_types t ON t.id=a.achievement_type_id`;
 async function ownAchievement(userId, achievementId, includeDeleted = false, read = query) {
@@ -110,6 +110,24 @@ router.post('/achievements/:id/restore', route(async(req,res)=>{
   await query('UPDATE app.achievements SET deleted_at=NULL,updated_at=SYSUTCDATETIME() WHERE id=$1 AND owner_user_id=$2',[key,req.user.userId]);
   await syncAchievementLinkedKpis(req.user.userId);
   return ok(res,achView(await ownAchievement(req.user.userId,key)));
+}));
+router.delete('/achievements/:id/permanent', route(async(req,res)=>{
+  const key=id(req.params.id), userId=req.user.userId;
+  const storageKeys=await withTransaction(async({query:read})=>{
+    await one('SELECT id FROM app.achievements WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NOT NULL',[key,userId],read);
+    const files=(await read('SELECT storage_key FROM app.evidence_files WHERE achievement_id=$1 AND owner_user_id=$2',[key,userId])).rows;
+    await read('UPDATE app.ingestion_items SET achievement_id=NULL WHERE achievement_id=$1',[key]);
+    await read('DELETE FROM app.result_evidence WHERE achievement_id=$1 AND subject_user_id=$2',[key,userId]);
+    await read('DELETE FROM app.kpi_achievements WHERE achievement_id=$1 AND owner_user_id=$2',[key,userId]);
+    await read('DELETE FROM app.cv_achievements WHERE achievement_id=$1 AND owner_user_id=$2',[key,userId]);
+    await read('DELETE FROM app.evidence_shares WHERE owner_user_id=$2 AND evidence_file_id IN (SELECT id FROM app.evidence_files WHERE achievement_id=$1 AND owner_user_id=$2)',[key,userId]);
+    await read('DELETE FROM app.evidence_files WHERE achievement_id=$1 AND owner_user_id=$2',[key,userId]);
+    await read('DELETE FROM app.achievements WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NOT NULL',[key,userId]);
+    await audit(read,userId,'ACHIEVEMENT_PERMANENT_DELETE','achievement',key);
+    return files.map(f=>f.storage_key);
+  });
+  for(const storageKey of storageKeys){ await discardFile(storageKey); }
+  return ok(res,{id:key,deleted:true});
 }));
 router.get('/achievements/:id/evidences', route(async(req,res)=>{
   const key=id(req.params.id);await ownAchievement(req.user.userId,key);

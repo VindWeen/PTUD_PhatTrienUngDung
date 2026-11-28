@@ -1,18 +1,18 @@
 # Kiến trúc hệ thống và phân quyền
 
-Đặc tả theo mã nguồn trên nhánh `cleanup/promote-v2`, mốc `687b4e2`. Các đường dẫn API trong tài liệu bỏ tiền tố mặc định `/api/v1`, trừ khi ghi rõ. Tên bảng SQL thuộc schema `app`. “API riêng” nghĩa là handler có đăng ký và kiểm quyền. “UI nối API” nghĩa là component có action gọi handler đó. Đây là đặc tả từ mã nguồn, không phải một lần nghiệm thu mới.
+Đặc tả theo mã nguồn hiện hành (nền V2 mở rộng với quy trình Zero-Friction V3). Các đường dẫn API trong tài liệu bỏ tiền tố mặc định `/api/v1`, trừ khi ghi rõ. Tên bảng SQL thuộc schema `app`. “API riêng” nghĩa là handler có đăng ký và kiểm quyền. “UI nối API” nghĩa là component có action gọi handler đó. Đây là đặc tả từ mã nguồn, không phải một lần nghiệm thu mới.
 
 ## Phần 1 — Kiến trúc và công nghệ hiện hành
 
 | Tầng | Thành phần và trách nhiệm |
 | --- | --- |
-| Trình duyệt | React 18, React Router, Vite, Tailwind CSS, Axios. `main.jsx` khởi tạo app. `AppRoutes.jsx` định tuyến, `MainLayout` cung cấp sidebar/topbar và outlet, `AuthProvider` giữ hồ sơ phiên. Các trang, modal và drawer giữ state cục bộ. |
+| Trình duyệt | React 18, React Router, Vite, Tailwind CSS, Axios. `main.jsx` khởi tạo app. `AppRoutes.jsx` định tuyến, `MainLayout` cung cấp sidebar/topbar và outlet, `AuthProvider` giữ hồ sơ phiên. Giao diện dùng hệ màu LHU (70–20–7–3) định nghĩa trong `index.css` và `tailwind.config.js`. Các trang, modal và drawer giữ state cục bộ. |
 | HTTP client | `apiClient.js` gắn Bearer từ bộ nhớ, gửi cookie với credentials, gộp lần refresh đồng thời và thử lại một lần trên 401 phù hợp. `request.js` bóc envelope và cache các GET đủ điều kiện. `vaultApi.js` truyền `fresh:true` và tùy chọn multipart/blob. `useLoad` chặn phản hồi của generation cũ. `useCollection` đọc từng trang 100 dòng. Ghi dữ liệu và đổi token làm mất hiệu lực read cache. |
-| Express | `server.js` kết nối DB rồi khởi động HTTP. Nếu DB chưa sẵn sàng, server vẫn mở để phục vụ liveness. `app.js` dùng Helmet, CORS, cookie parser, correlation ID và handler lỗi. Sáu router nghiệp vụ mount tại API prefix, health ở `/health`. Route gốc HTTP `GET /` trả thông tin REST. |
-| SQL Server | Driver `mssql`, truy vấn T-SQL có bind tham số, transaction qua `dbHelper.js`. DDL gồm **8 migration** và **38 bảng nghiệp vụ** theo khai báo. `app._schema_migrations` theo dõi checksum. Runner khóa application lock, từ chối baseline trên DB chưa được quản lý nhưng đã có bảng. |
+| Express | `server.js` kết nối DB rồi khởi động HTTP và `reminderScheduler.js`. Nếu DB chưa sẵn sàng, server vẫn mở để phục vụ liveness. `app.js` dùng Helmet, CORS, cookie parser, correlation ID và handler lỗi. **7 router nghiệp vụ** mount tại API prefix (`identity`, `vault`, `ingestion`, `regulationSource`, `regulationDistribution`, `intelligence`, `support`), health ở `/health`. Route gốc HTTP `GET /` trả thông tin REST. |
+| SQL Server | Driver `mssql`, truy vấn T-SQL có bind tham số, transaction qua `dbHelper.js`. DDL gồm **10 migration** (`001`–`010`) và **40 bảng nghiệp vụ** theo khai báo. `app._schema_migrations` theo dõi checksum. Runner khóa application lock, từ chối baseline trên DB chưa được quản lý nhưng đã có bảng. |
 | Kho tệp | `files.js` chọn kho minh chứng theo `STORAGE_DIR` hoặc thư mục private mặc định. Kho nguồn quy chế là thư mục sibling `regulations`. SQL giữ storage key, SHA-256, MIME, dung lượng và quan hệ. Hai kho được tải qua handler có kiểm quyền. ZIP và DOCX tạo ở backend rồi trả binary. |
-| AI và email | `intelligenceEvaluator.js` đối chiếu theo rule. `regulationSources.js` trích xuất PDF/DOCX và gọi AI đề xuất qua Worker Pool nếu có `AI_POOL_URL`, hoặc Groq/OpenRouter theo cấu hình. `vision.js` trích xuất minh chứng qua luồng Groq/Gemini riêng. `identityRoutes.js` gửi link đặt lại mật khẩu qua Resend khi cấu hình. |
-| Vận hành | `cloudflare/ai-pool/` gồm Worker, dashboard và test riêng. SQL và kho private được backup cùng nhau theo archive v3. Demo seed và fixture kiểm thử chạy qua script riêng. |
+| AI, Scheduler & Email | `intelligenceEvaluator.js` đối chiếu theo rule. `DeepSeekProvider` (`deepseek-flash`) là AI provider chính cho `vision.js` (AI Vision + batch ingestion), `regulationSources.js` (tách đa danh hiệu `proposeMultiAwardRegulation` có hậu kiểm `source_quote`) và `aiDirectEvaluator.js` (Direct AI), fallback sang AI Pool / Groq / OpenRouter / Gemini. `kpiAutoSync.js` đồng bộ KPI khi thành tích đổi. `identityRoutes.js` gửi link đặt lại mật khẩu và `reminderScheduler.js` nhắc hạn qua **Gmail SMTP (`nodemailer`)**. |
+| Vận hành | `cloudflare/ai-pool/` gồm Worker, dashboard và test riêng (giữ làm fallback). SQL và kho private được backup cùng nhau theo archive v3. Demo seed và fixture kiểm thử chạy qua script riêng. |
 
 ```text
 frontend/
@@ -23,16 +23,17 @@ frontend/
                               Reports, Admin, Dashboard và RegulationLibrary
     layouts/                  Shell, topbar và Outlet
     context/                  Phiên đăng nhập
-    components/{common,calendar,auth}/
+    components/{common,calendar,auth,cv}/  Gồm CvDocument.jsx dùng chung cho preview & PublicCv
     hooks/                    useLoad, useCollection, useTheme
     services/                 apiClient, authApi, request, vaultApi, read cache
 backend/
   src/
     app.js, server.js
-    modules/                  identity, vault, intelligence, support,
-                              regulation source/distribution và bộ kiểm quyền
+    modules/                  identity, vault, ingestion, intelligence, support,
+                              regulation source/distribution, kpiAutoSync,
+                              reminderScheduler, aiDirectEvaluator và bộ kiểm quyền
     health/                   Liveness/readiness
-    integrations/ai/          Interface, lỗi và adapter AI
+    integrations/ai/          Interface, lỗi và adapter (deepseekProvider, pool, groq, openrouter)
     config/, middlewares/, utils/
   tests/                      Unit và tích hợp
 database/
@@ -53,6 +54,8 @@ docs/api/API_REFERENCE.md
 | `006_allow_20mb_sources.sql` | Nâng file nguồn PDF/DOCX lên 20 MiB. |
 | `007_regulation_sharing_and_join_requests.sql` | Chia sẻ cho cá nhân, join request và cập nhật consent membership. |
 | `008_personal_regulation_exclusions.sql` | Loại trừ cá nhân khỏi ngữ cảnh chủ sở hữu của phiên bản. |
+| `009_v3_zero_friction.sql` | Thêm `ingestion_batches`, `ingestion_items` và cột AI trên `achievements`, `regulation_versions`. |
+| `010_regulation_archive.sql` | Thêm cột `archived_at` trên `regulations` để lưu trữ/khôi phục hiển thị quy chế. |
 
 FK ghép bảo toàn chủ sở hữu giữa thành tích, minh chứng, KPI và CV, cùng phiên bản giữa quy chế và kết quả. CHECK bảo vệ enum, thời gian và cú pháp JSON. Trigger giữ bất biến các bản đã công bố/kết quả hoàn thành và ngăn chu trình tổ chức hoặc kỳ membership chồng lấn. Zod và các kiểm tra nghiệp vụ bổ sung quy tắc mà DDL không biểu diễn. Xem [toàn bộ migration](database/sqlserver/migrations) và [bản đồ schema, JSON và rule](TECHNICAL_DEEP_DIVE.md).
 
@@ -98,7 +101,7 @@ JSON thành công dùng dạng `{success:true,data:...}` trên các handler nghi
 | Đăng ký | `POST /auth/register` với `{fullName,email,password,personType}` | Hash mật khẩu, tạo `users`, `person_profiles`, ghi `audit_events` và tạo `auth_sessions` trong transaction. Handler trả access token và cookie phiên |
 | Đăng nhập | `POST /auth/login` với `{username,password,rememberMe}`, username là email | Đối chiếu email chuẩn hóa và tài khoản ACTIVE, xác minh hash, tạo `auth_sessions`. Phiên 7 ngày hoặc 30 ngày tùy lựa chọn |
 | Khôi phục phiên, đọc hồ sơ, đăng xuất | `POST /auth/refresh`, `GET /auth/me`, `POST /auth/logout` | Refresh token đi qua cookie HttpOnly, DB giữ hash. Refresh xoay phiên, logout thu hồi phiên và xóa cookie. Hồ sơ đọc `users`, `person_profiles`, `global_role_grants`, `memberships`, `organizations`, `org_access_grants` |
-| Quên mật khẩu | `POST /auth/forgot-password` với `{email}` | Với tài khoản ACTIVE, tạo hash token hết hạn sau 30 phút trong `auth_tokens` và gọi Resend gửi link có token trong URL fragment. Phản hồi dùng thông điệp chung |
+| Quên mật khẩu | `POST /auth/forgot-password` với `{email}` | Với tài khoản ACTIVE, tạo hash token hết hạn sau 30 phút trong `auth_tokens` và gửi qua **Gmail SMTP (`nodemailer`)** link có token trong URL fragment. Phản hồi dùng thông điệp chung |
 | Đặt lại mật khẩu | `POST /auth/reset-password` với `{token,password}` | Kiểm tra token chưa dùng và còn hạn, cập nhật `users`, tiêu thụ token, thu hồi `auth_sessions` và ghi `audit_events` |
 
 **Tình trạng.** Nối API. Gửi email phụ thuộc cấu hình URL ứng dụng, key và địa chỉ gửi. Thiếu cấu hình trả 503. Lỗi gửi từ provider được ghi log và UI vẫn nhận thông điệp chung, nên phản hồi thành công chưa xác nhận thư đã đến. Nguồn mã [authApi.js](frontend/src/services/authApi.js), [AuthContext.jsx](frontend/src/context/AuthContext.jsx), [identityRoutes.js](backend/src/modules/identityRoutes.js).
@@ -118,7 +121,7 @@ JSON thành công dùng dạng `{success:true,data:...}` trên các handler nghi
 | Thông báo | `GET /notifications?page=1&pageSize=10` và trang tiếp theo, `PATCH /notifications/:id/read`, `POST /notifications/read-all` | Trả item, tổng và số chưa đọc. Cập nhật `read_at` trong `notifications` theo người nhận |
 | Tìm kiếm chung | `GET /achievements?search=…`, `GET /kpi/goals`, `GET /regulations/documents`, `GET /organizations` | Dùng các API nghiệp vụ và phạm vi tương ứng. Thành tích tìm trên server. KPI/quy chế lọc cục bộ trên tối đa trang đầu 100 kết quả. Link trang được tra từ danh mục điều hướng tĩnh |
 
-**Tình trạng.** Các số đếm, sự kiện và thông báo lấy từ API. Hình minh họa, lối tắt và tên trang tìm kiếm là nội dung tĩnh. Lịch lưu `remindAt` thực tế. Router hiện hành chỉ lưu/đọc mốc thời gian, chưa có luồng phát nhắc lịch được nối từ lịch dashboard. Nguồn mã [DashboardCalendar.jsx](frontend/src/components/calendar/DashboardCalendar.jsx), [GlobalSearch.jsx](frontend/src/components/common/GlobalSearch.jsx), [NotificationDropdown.jsx](frontend/src/components/common/NotificationDropdown.jsx), [supportRoutes.js](backend/src/modules/supportRoutes.js).
+**Tình trạng.** Các số đếm, sự kiện và thông báo lấy từ API. Hình minh họa, lối tắt và tên trang tìm kiếm là nội dung tĩnh. Lịch lưu `remindAt` thực tế; `reminderScheduler.js` tự động chạy định kỳ trên backend để phát thông báo và email nhắc hạn KPI cùng sự kiện lịch cá nhân. Nguồn mã [DashboardCalendar.jsx](frontend/src/components/calendar/DashboardCalendar.jsx), [GlobalSearch.jsx](frontend/src/components/common/GlobalSearch.jsx), [NotificationDropdown.jsx](frontend/src/components/common/NotificationDropdown.jsx), [supportRoutes.js](backend/src/modules/supportRoutes.js), [reminderScheduler.js](backend/src/modules/reminderScheduler.js).
 
 ### 3. Hồ sơ cá nhân và CV
 
@@ -148,11 +151,11 @@ JSON thành công dùng dạng `{success:true,data:...}` trên các handler nghi
 | --- | --- | --- |
 | Tải kho, thùng rác và loại | `GET /achievements` và `GET /achievements?trash=true` qua các trang, `GET /achievements/catalogs` | Lọc theo chủ sở hữu và `deleted_at`, nối `achievement_types`, đọc metadata minh chứng. Catalog trả cả schema thuộc tính theo loại |
 | Tạo/sửa | `POST /achievements`, `PATCH /achievements/:id` với dữ liệu form như `{title,description,achievedAt,achievementTypeId,issuer,attributes}` | Validate, kiểm tra loại, lưu `achievements` và audit. Schema hỗ trợ `levelCode`. Khi tạo kèm tệp, frontend lưu record trước rồi mới upload |
-| Đưa vào thùng rác/khôi phục | `DELETE /achievements/:id`, `POST /achievements/:id/restore` | Cập nhật trạng thái xóa mềm/khôi phục trong `achievements`, kiểm tra chủ sở hữu và ghi audit |
+| Đưa vào thùng rác/khôi phục/xóa hẳn | `DELETE /achievements/:id`, `POST /achievements/:id/restore`, `DELETE /achievements/:id/permanent` | Cập nhật trạng thái xóa mềm/khôi phục trong `achievements`, hoặc xóa vĩnh viễn bản ghi đã ở thùng rác (dọn liên kết và file vật lý), đồng bộ KPI và ghi audit |
 | Tệp | `GET/POST /achievements/:id/evidences` với multipart `file` khi tạo, `DELETE /evidences/:id`, `GET /evidence-files/:id/download` | Kiểm tra thành tích và tệp theo phạm vi đọc, lưu bytes trong filesystem, ghi `evidence_files` với tên, MIME, kích thước, hash và storage key. Tải file trả nội dung nhị phân |
-| Trích xuất AI | `POST /achievements/ai-extract` với multipart `file` | Handler kiểm tra tệp, gọi luồng trích xuất theo định dạng trong `vision.js` và trả gợi ý. Thành tích chỉ được ghi qua thao tác lưu riêng |
+| Trích xuất AI & Nhập hàng loạt | `POST /achievements/ai-extract`, `POST /ingest/achievements/batch`, `GET /ingest/batches/:id`, `PATCH /achievements/:id/ai-review` | Trích xuất đơn lẻ hoặc xử lý hàng loạt tối đa 30 tệp (kiểm trùng SHA-256, hàng đợi nền gọi DeepSeek Vision phân loại 2 lớp, tự lưu `ai_origin=1`, lỗi tách `NEEDS_MANUAL`), đánh dấu đã rà soát `ai_reviewed_at` |
 
-**Tình trạng.** Danh sách và CRUD nối API. Lọc danh sách kho và thao tác chọn gợi ý xử lý ở frontend. Preview tệp dùng blob từ API hoặc tệp người dùng vừa chọn. Trích xuất AI phụ thuộc provider/cấu hình và có đường lỗi. Upload thất bại sau khi lưu có thể để lại thành tích đã lưu và cho thử upload lại. Backend có API cấp/thu hồi chia sẻ minh chứng `POST /evidence-files/:id/shares` và `DELETE /evidence-shares/:id` trên `evidence_shares`. UI kho hiện nối luồng quản lý và tải tệp. Nguồn mã [vaultRoutes.js](backend/src/modules/vaultRoutes.js), [vision.js](backend/src/modules/vision.js).
+**Tình trạng.** Danh sách, CRUD, xóa vĩnh viễn và nhập hàng loạt nối API. Lọc danh sách kho và thao tác chọn gợi ý xử lý ở frontend. Preview tệp dùng blob từ API hoặc tệp người dùng vừa chọn. Trích xuất AI ưu tiên DeepSeek Vision và fallback sang Groq/Gemini/Pool khi thiếu key. Backend có API cấp/thu hồi chia sẻ minh chứng `POST /evidence-files/:id/shares` và `DELETE /evidence-shares/:id` trên `evidence_shares`. Nguồn mã [vaultRoutes.js](backend/src/modules/vaultRoutes.js), [ingestionRoutes.js](backend/src/modules/ingestionRoutes.js), [vision.js](backend/src/modules/vision.js).
 
 ### 5. Đối chiếu quy chế cá nhân và tổ chức
 
@@ -284,12 +287,13 @@ Các phương thức liệt kê trên cùng dòng dùng chung đường dẫn ho
 | Identity · gia nhập và lời mời | `GET /me/invitations`, `GET /me/join-requests`; `GET/POST /organizations/:id/{join-requests,invitations}`; `POST /organizations/:id/join-requests/:requestId/respond`; `POST /invitations/:id/respond`; `DELETE /invitations/:id` |
 | Identity · quyền, cấu trúc, thông báo | `GET/POST /organizations/:id/access`; `PUT /organizations/:id/access/users/:userId`; `DELETE /organizations/:id/access/:grantId`; `GET/POST /organizations/:id/link-requests`; `GET /organizations/:id/link-history`; `POST /organization-link-requests/:id/respond`; `POST /organizations/:id/notifications` |
 | Identity · admin | `GET /admin/users`; `PATCH /admin/users/:id`; `GET/POST /admin/global-roles`; `DELETE /admin/global-roles/:id` |
-| [Vault](backend/src/modules/vaultRoutes.js) · kho | `GET/POST /achievements`; `GET/PATCH/DELETE /achievements/:id`; `GET/POST /achievements/catalogs`; `POST /achievements/ai-extract`; `POST /achievements/:id/restore` |
+| [Vault](backend/src/modules/vaultRoutes.js) · kho | `GET/POST /achievements`; `GET/PATCH/DELETE /achievements/:id`; `GET/POST /achievements/catalogs`; `POST /achievements/ai-extract`; `POST /achievements/:id/restore`; `DELETE /achievements/:id/permanent` |
+| [Ingestion](backend/src/modules/ingestionRoutes.js) · nhập hàng loạt | `POST /ingest/achievements/batch`; `GET /ingest/batches`; `GET /ingest/batches/:id`; `PATCH /achievements/:id/ai-review` |
 | Vault · minh chứng và CV | `GET/POST /achievements/:id/evidences`; `DELETE /evidences/:id`; `GET /evidence-files/:id/download`; `POST /evidence-files/:id/shares`; `DELETE /evidence-shares/:id`; `GET /cv/templates`; `GET/PUT /me/cv`; `GET /public/cv/:slug` |
-| [Intelligence](backend/src/modules/intelligenceRoutes.js) · quy chế | `GET/POST /regulations/documents`; `GET/PATCH/DELETE /regulations/documents/:id`; `POST /regulations/documents/:id/versions`; `GET/PATCH/DELETE /regulations/versions/:id`; `POST /regulations/versions/:id/{publish,groups,criteria}`; `PATCH/DELETE /regulations/{groups,criteria}/:id` |
+| [Intelligence](backend/src/modules/intelligenceRoutes.js) · quy chế | `GET/POST /regulations/documents`; `GET/PATCH/DELETE /regulations/documents/:id`; `PATCH /regulations/documents/:id/archive`; `POST /regulations/documents/:id/versions`; `GET/PATCH/DELETE /regulations/versions/:id`; `POST /regulations/versions/:id/{publish,groups,criteria}`; `PATCH/DELETE /regulations/{groups,criteria}/:id` |
 | [Distribution](backend/src/modules/regulationDistributionRoutes.js) | `GET /regulations/library`; `PATCH /regulations/documents/:id/distribution`; `POST/DELETE /regulations/versions/:id/adopt`; `POST /regulations/versions/:id/shares`; `GET /regulations/shares`; `POST /regulations/shares/:id/{respond,revoke}` |
-| [Source](backend/src/modules/regulationSourceRoutes.js) | `GET/POST /regulations/versions/:id/source`; `GET …/source/{download,preview}`; `POST …/source/{extract,ai-propose,review}`; `PATCH …/source/text` |
-| Intelligence · đánh giá | `GET/POST /ai/evaluations/structured`; `GET /ai/evaluations/structured/{latest,history,:id}`; `POST /ai/evaluations/structured/:id/notify`; `POST /ai/auto-discovery`; `GET /organizations/units/:id/assessment-options`; `POST /organizations/units/:id/{ai-scan,assessment-notifications}` |
+| [Source](backend/src/modules/regulationSourceRoutes.js) | `GET/POST /regulations/versions/:id/source`; `GET …/source/{download,preview}`; `POST …/source/{extract,ai-propose,review}`; `PATCH …/source/text`; `POST /regulations/auto-ingest` |
+| Intelligence · đánh giá | `GET/POST /ai/evaluations/structured`; `GET /ai/evaluations/structured/{latest,history,:id}`; `POST /ai/evaluations/structured/:id/notify`; `POST /ai/evaluations/direct`; `POST /ai/auto-discovery`; `GET /organizations/units/:id/assessment-options`; `POST /organizations/units/:id/{ai-scan,assessment-notifications}` |
 | Intelligence · KPI | `GET/POST /kpi/goals`; `GET/PATCH/DELETE /kpi/goals/:id`; `POST /kpi/from-ai-gap`; `POST /kpi/goals/:id/{progress,tasks,achievements}`; `PATCH/DELETE /kpi/goals/:id/tasks/:taskId`; `DELETE /kpi/goals/:id/achievements/:achievementId` |
 | [Support](backend/src/modules/supportRoutes.js) · lịch | `GET/POST /me/calendar/events` và alias `/me/calendar`; `PATCH/DELETE /me/calendar/events/:id`; alias `DELETE /me/calendar/:id` |
 | Support · tổng quan, thông báo, xuất tệp | `GET /reports` cùng alias `/reports/dashboard`, `/dashboard`; `GET /selections`; `GET /notifications`; `PATCH /notifications/:id/read`; `POST /notifications/read-all`; `POST /ai/export-dossier-zip`; `GET /me/cv/export-docx` |

@@ -15,18 +15,24 @@ import { input, button, secondary, panel } from '../components/common/vaultStyle
 /* =====================================================================
    Trang Kho thành tích (Achievements Hub - Pagination, Icons, Attribute Form)
    ===================================================================== */
-function AchievementDrop({ label, onFile, disabled, prominent }) {
+function AchievementDrop({ label, onFile, onFiles, multiple = false, disabled, prominent }) {
+  const handleFiles = fileList => {
+    const files = Array.from(fileList || []);
+    if (!files.length || disabled) return;
+    if (multiple && onFiles && files.length > 1) onFiles(files);
+    else onFile(files[0]);
+  };
   return <label className={'achievement-drop' + (prominent ? ' is-prominent' : '')} aria-disabled={disabled}
     onDragOver={event => event.preventDefault()} onDrop={event => {
       event.preventDefault();
-      if (!disabled) onFile(event.dataTransfer.files[0]);
+      handleFiles(event.dataTransfer.files);
     }}>
-    <input type="file" className="sr-only" accept=".pdf,.docx,.jpg,.jpeg,.png" disabled={disabled} onChange={event => {
-      const file = event.target.files?.[0]; event.target.value = '';
-      if (file) onFile(file);
+    <input type="file" multiple={multiple} className="sr-only" accept=".pdf,.docx,.jpg,.jpeg,.png" disabled={disabled} onChange={event => {
+      handleFiles(event.target.files);
+      event.target.value = '';
     }} />
     {prominent ? <Sparkles size={18} aria-hidden="true" /> : <UploadCloud size={18} aria-hidden="true" />}
-    <span><strong>{label}</strong><span className="vault-meta block">PDF, DOCX, JPG, PNG</span></span>
+    <span><strong>{label}</strong><span className="vault-meta block">{multiple ? 'PDF, DOCX, JPG, PNG · 1 hoặc tối đa 30 tệp' : 'PDF, DOCX, JPG, PNG'}</span></span>
   </label>;
 }
 
@@ -37,12 +43,15 @@ export function Achievements() {
   const [typeFilter, setTypeFilter] = useState('');
   const [year, setYear] = useState('');
   const [issuer, setIssuer] = useState('');
+  const [sortBy, setSortBy] = useState('createdDesc');
   const [page, setPage] = useState(1);
   const pageSize = 8;
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [addContext, setAddContext] = useState(() => searchParams.get('add') === '1' ? searchParams.get('criterion') : null);
   const [achievementDetail, setAchievementDetail] = useState(null);
+  const [permanentDeleteTarget, setPermanentDeleteTarget] = useState(null);
+  const [deletingPermanent, setDeletingPermanent] = useState(false);
   const search = searchParams.get('search') || '';
   useEffect(() => {
     if (searchParams.get('add') !== '1') return;
@@ -73,6 +82,7 @@ export function Achievements() {
   const [preview, setPreview] = useState(null);
   const [removeFile, setRemoveFile] = useState(null);
   const [jump, setJump] = useState(0);
+  const [batchUpload, setBatchUpload] = useState({ running: false, batch: null, items: [], error: null });
   const evidenceSection = useRef(null);
   const previewSection = useRef(null);
   const editing = showForm ? achievementDetail?.id : null;
@@ -81,7 +91,7 @@ export function Achievements() {
   const type = types.find(item => String(item.id) === String(form.achievementTypeId));
   const recognitionFields = type?.attributeSchema?.properties || {};
   const dynamicFields = [...dynamicAchievementFields(type), ...['recognition_scope', 'has_recognition_doc'].filter(key => recognitionFields[key])];
-  const blocked = saving || busyFile || extracting;
+  const blocked = saving || busyFile || extracting || batchUpload.running;
   useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url); }, [preview]);
   useEffect(() => { if (preview) previewSection.current?.focus(); }, [preview]);
   useEffect(() => {
@@ -259,7 +269,11 @@ export function Achievements() {
     (!typeFilter || String(item.achievementTypeId) === typeFilter) &&
     (!year || String(item.achievedAt).startsWith(year)) &&
     (!issuer || item.issuer === issuer)
-  );
+  ).sort((a, b) => {
+    if (sortBy === 'createdAsc') return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
+    if (sortBy === 'achievedDesc') return String(b.achievedAt || '').localeCompare(String(a.achievedAt || ''));
+    return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+  });
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const paginatedRows = filteredRows.slice((page - 1) * pageSize, page * pageSize);
@@ -326,10 +340,10 @@ export function Achievements() {
     <div className="flex flex-wrap items-center gap-2">
       <Link
         to="/reports"
-        className="inline-flex min-h-11 items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border border-teal-600/40 text-teal-800 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/60 hover:border-teal-600 shadow-sm transition-all"
+        className="inline-flex min-h-11 items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border border-brand-600/40 text-brand-700 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 hover:border-brand-600 shadow-sm transition-all"
         title="Xem thống kê phân bố thành tích theo năm và loại"
       >
-        <BarChart3 size={16} className="text-teal-600 dark:text-teal-400" />
+        <BarChart3 size={16} className="text-brand-600 dark:text-blue-400" />
         <span>Thống kê & Báo cáo</span>
       </Link>
       <button type="button" className={button + ' min-h-11'} onClick={() => begin()}>
@@ -339,18 +353,52 @@ export function Achievements() {
     </div>
   );
 
+  async function startBatchUpload(fileList) {
+    const files = Array.from(fileList || []).slice(0, 30);
+    if (!files.length) return;
+    setBatchUpload({ running: true, batch: null, items: [], error: null });
+    try {
+      const formData = new FormData();
+      files.forEach(f => formData.append('files', f));
+      const res = await api('/ingest/achievements/batch', 'POST', formData);
+      let currentBatch = res.batch;
+      let currentItems = res.items || [];
+      setBatchUpload({ running: currentBatch?.status === 'QUEUED' || currentBatch?.status === 'PROCESSING', batch: currentBatch, items: currentItems, error: null });
+      let attempts = 0;
+      while ((currentBatch?.status === 'QUEUED' || currentBatch?.status === 'PROCESSING') && attempts < 60) {
+        await new Promise(r => setTimeout(r, 1500));
+        attempts++;
+        const poll = await api('/ingest/batches/' + currentBatch.id);
+        currentBatch = poll.batch;
+        currentItems = poll.items || [];
+        setBatchUpload({ running: currentBatch?.status === 'QUEUED' || currentBatch?.status === 'PROCESSING', batch: currentBatch, items: currentItems, error: null });
+      }
+      await state.reload();
+    } catch (err) {
+      setBatchUpload({ running: false, batch: null, items: [], error: err });
+    }
+  }
+
+  async function markAiReviewed(achievementId) {
+    try {
+      await api(`/achievements/${achievementId}/ai-review`, 'PATCH', {});
+      setAchievementDetail(prev => prev ? { ...prev, aiReviewedAt: new Date().toISOString() } : prev);
+      await state.reload();
+    } catch (err) { setDrawerError(err); }
+  }
+
   return (
-    <Page title="Kho thành tích" description="Lưu những dấu mốc và minh chứng của bạn để khám hồ sơ hoặc tạo CV." actions={pageActions}>
+    <Page title="Kho thành tích" description="Lưu những dấu mốc và minh chứng của bạn để đối chiếu quy chế hoặc tạo e-Portfolio." actions={pageActions}>
       <ErrorMessage error={error} />
       {archiveNotice && <div className="vault-summary mb-4">
-        <p role="status">Đã chuyển {archiveNotice.title || 'thành tích'} vào thùng rác.</p>
-        <button type="button" className={secondary} onClick={async () => {
+        <p role="status">{archiveNotice.permanent ? archiveNotice.title : `Đã chuyển ${archiveNotice.title || 'thành tích'} vào thùng rác.`}</p>
+        {!archiveNotice.permanent && <button type="button" className={secondary} onClick={async () => {
           try {
             await api('/achievements/' + archiveNotice.id + '/restore', 'POST', {});
             setArchiveNotice(null);
             await Promise.all([state.reload(), trash.reload()]);
           } catch (err) { setError(err); }
-        }}>Hoàn tác</button>
+        }}>Hoàn tác</button>}
       </div>}
       <section className={panel}>
         <div className="vault-list-heading flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
@@ -401,6 +449,13 @@ export function Achievements() {
               ))}
             </select>
           </Field>
+          <Field label="Sắp xếp">
+            <select className={input} value={sortBy} onChange={e => { setSortBy(e.target.value); setPage(1); }}>
+              <option value="createdDesc">Mới thêm gần nhất</option>
+              <option value="createdAsc">Thêm cũ nhất</option>
+              <option value="achievedDesc">Ngày đạt mới nhất</option>
+            </select>
+          </Field>
           </div>
         </div>
         {!source.loading && !source.error && <div className="vault-summary mb-4" aria-live="polite">
@@ -428,51 +483,81 @@ export function Achievements() {
                   <caption className="sr-only">{tab === 'trash' ? 'Thành tích trong thùng rác' : 'Thành tích của bạn'}</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Tên thành tích</th>
-                      <th scope="col">Loại</th>
-                      <th scope="col">Thông tin bổ sung</th>
-                      <th scope="col">Minh chứng</th>
+                      <th scope="col" className="text-center">Tên thành tích</th>
+                      <th scope="col" className="text-center">Loại</th>
+                      <th scope="col" className="text-center">Thông tin bổ sung</th>
+                      <th scope="col" className="text-center">
+                        <button type="button" className="inline-flex items-center justify-center gap-1 font-semibold hover:text-[#154696] dark:hover:text-blue-300"
+                          onClick={() => { setSortBy(s => s === 'createdDesc' ? 'createdAsc' : 'createdDesc'); setPage(1); }}>
+                          Ngày thêm {sortBy === 'createdAsc' ? '↑' : sortBy === 'createdDesc' ? '↓' : ''}
+                        </button>
+                      </th>
+                      <th scope="col" className="text-center">Minh chứng</th>
                       <th scope="col" className="text-center">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedRows.map(item => (
                       <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td>
-                          <button type="button" className="min-h-11 text-left font-semibold text-teal-800 hover:underline dark:text-teal-300" onClick={() => view(item)}>{displayAchievementTitle(item.title)}</button>
-                          <p className="vault-meta"><DateText value={item.achievedAt} />{item.issuer && <> · {item.issuer}</>}{/^\s*\[DEMO\]/i.test(item.title) && <> · Dữ liệu mẫu</>}</p>
+                        <td className="max-w-[340px]">
+                          <button type="button" className="text-left text-sm font-semibold leading-snug text-[#154696] hover:underline dark:text-blue-300 block" onClick={() => view(item)}>{displayAchievementTitle(item.title)}</button>
+                          <div className="vault-meta mt-1 space-y-1">
+                            {item.aiOrigin && !item.aiReviewedAt && <div><span className="ai-origin-badge"><Sparkles size={11} /> AI tự điền</span></div>}
+                            <span className="block"><DateText value={item.achievedAt} />{item.issuer && <> · {item.issuer}</>}{/^\s*\[DEMO\]/i.test(item.title) && <> · Dữ liệu mẫu</>}</span>
+                          </div>
                         </td>
-                        <td>
-                          <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        <td className="text-center">
+                          <span className="inline-block whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                             {item.typeName || 'Chưa phân loại'}
                           </span>
                         </td>
                         <td className="vault-meta">{Object.entries(item.attributes || {}).filter(([, value]) => ['string', 'number'].includes(typeof value) && value !== '').slice(0, 2).map(([key, value]) => (detailLabels[key] || key) + ': ' + value).join(' · ') || '—'}</td>
-                        <td>
-                          <button type="button" className={'achievement-evidence-badge' + (item.evidenceCount ? '' : ' is-empty')}
-                            aria-label={'Xem ' + (item.evidenceCount || 0) + ' minh chứng của ' + displayAchievementTitle(item.title)} onClick={() => view(item, true)}>
-                            <Paperclip size={14} aria-hidden="true" /> {item.evidenceCount || 0}
-                          </button>
+                        <td className="vault-meta whitespace-nowrap text-center">
+                          {item.createdAt ? <><DateText value={item.createdAt} /><span className="block text-[11px] opacity-75">{new Date(item.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span></> : '—'}
+                        </td>
+                        <td className="text-center">
+                          <span className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" title={`${item.evidenceCount || 0} tệp minh chứng`}>
+                            <Paperclip size={13} aria-hidden="true" /> {item.evidenceCount || 0}
+                          </span>
                         </td>
                         <td>
                           <div className="flex items-center justify-center gap-1.5">
                             {tab === 'trash' ? (
-                              <button
-                                className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 inline-flex items-center gap-1"
-                                onClick={async () => {
-                                  try {
-                                    await api(`/achievements/${item.id}/restore`, 'POST');
-                                    await state.reload();
-                                    await trash.reload();
-                                  } catch(err) {
-                                    setError(err);
-                                  }
-                                }}
-                              >
-                                <RotateCcw size={13} /> Khôi phục
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-brand-600 bg-blue-50 hover:bg-blue-100 inline-flex items-center gap-1"
+                                  onClick={async () => {
+                                    try {
+                                      await api(`/achievements/${item.id}/restore`, 'POST');
+                                      await state.reload();
+                                      await trash.reload();
+                                    } catch(err) {
+                                      setError(err);
+                                    }
+                                  }}
+                                >
+                                  <RotateCcw size={13} /> Khôi phục
+                                </button>
+                                <button
+                                  type="button"
+                                  className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 inline-flex items-center gap-1 transition-colors"
+                                  onClick={() => setPermanentDeleteTarget({ id: item.id, title: item.title })}
+                                >
+                                  <Trash2 size={13} /> Xóa vĩnh viễn
+                                </button>
+                              </>
                             ) : (
                               <>
+                                <button
+                                  type="button"
+                                  title="Xem chi tiết thành tích"
+                                  aria-label="Xem chi tiết"
+                                  className={secondary + ' !px-3'}
+                                  onClick={() => view(item)}
+                                >
+                                  <Eye size={15} />
+                                </button>
                                 <button
                                   type="button"
                                   title="Chỉnh sửa thông tin thành tích"
@@ -520,7 +605,7 @@ export function Achievements() {
           {editing && evidenceArea}
           <section className="achievement-section">
             <h3 className="font-semibold">Nhập nhanh từ minh chứng</h3>
-            {!attachedFile ? <AchievementDrop prominent label="Kéo thả hoặc chọn tài liệu để AI đọc" disabled={blocked} onFile={attach} /> :
+            {!attachedFile ? <AchievementDrop prominent multiple={!editing} label={editing ? 'Kéo thả hoặc chọn tài liệu để AI đọc' : 'Kéo thả hoặc chọn 1 hay nhiều tệp để AI đọc'} disabled={blocked} onFile={attach} onFiles={startBatchUpload} /> :
               <div className="achievement-inline-review">
                 <p className="break-all font-semibold">{attachedFile.name}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -536,6 +621,25 @@ export function Achievements() {
             {!extracting && extraction && <p role="status" className="vault-meta">
               {extraction.fileName} · {extraction.message || (extraction.count ? 'Đã điền ' + extraction.filled + '/' + extraction.count + ' trường tìm được.' : 'Không có giá trị mới để cập nhật.')}
             </p>}
+            {batchUpload.error && <div className="mt-2"><ErrorMessage error={batchUpload.error} /></div>}
+            {batchUpload.batch && (
+              <div className="mt-2 rounded-xl bg-white/90 dark:bg-slate-900/70 p-3 border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                  <span>{batchUpload.running ? 'Đang xử lý hàng loạt...' : 'Hoàn tất nhập hàng loạt:'} {batchUpload.batch.processed_files}/{batchUpload.batch.total_files} tệp</span>
+                  <span className="flex gap-2">
+                    <span className="text-emerald-700 dark:text-emerald-300">Thành công: {batchUpload.batch.succeeded_files}</span>
+                    <span className="text-amber-700 dark:text-amber-300">Cần bổ sung: {batchUpload.batch.failed_files}</span>
+                  </span>
+                </div>
+                {batchUpload.items.some(it => it.status === 'NEEDS_MANUAL' || it.status === 'SKIPPED_DUPLICATE') && (
+                  <ul className="space-y-1 text-slate-600 dark:text-slate-300">
+                    {batchUpload.items.filter(it => it.status === 'NEEDS_MANUAL' || it.status === 'SKIPPED_DUPLICATE').map(it => (
+                      <li key={it.id}>• <strong>{it.original_filename}</strong>: {it.error_reason}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </section>
 
           {!!proposal.length && <section className="achievement-inline-review" aria-label="Đề xuất của AI">
@@ -553,7 +657,7 @@ export function Achievements() {
           </section>}
 
           <fieldset disabled={blocked} className="space-y-4 min-w-0">
-            <div className="rounded-lg border border-teal-200 bg-teal-50/70 p-3 text-xs text-teal-900 dark:border-teal-800 dark:bg-teal-950/30 dark:text-teal-200">
+            <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs text-brand-700 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-200">
               <strong>Mẹo nhập nhanh để đối chiếu quy chế:</strong> Chọn đúng <strong>Loại thành tích</strong> (ví dụ: Bài báo khoa học, Giảng dạy, Giải thưởng) để hệ thống hiện đúng các ô như <em>Số tiết</em>, <em>Số giờ</em>, <em>% đóng góp</em>. Nếu có file minh chứng, hãy tải lên ở khung trên để AI tự điền sẵn.
             </div>
             <section className="achievement-section">
@@ -604,8 +708,18 @@ export function Achievements() {
         </form> : achievementDetail && <>
           <section className="achievement-section">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold">Tổng quan</h3>
-              {tab !== 'trash' && <button type="button" className={secondary} disabled={blocked} onClick={() => begin(achievementDetail)}><Pencil size={16} /> Chỉnh sửa</button>}
+              <div className="flex items-center gap-2">
+                <h3 className="font-semibold">Tổng quan</h3>
+                {achievementDetail.aiOrigin && !achievementDetail.aiReviewedAt && <span className="ai-origin-badge"><Sparkles size={11} /> AI tự điền</span>}
+              </div>
+              {tab !== 'trash' && (
+                <div className="flex flex-wrap gap-2">
+                  {achievementDetail.aiOrigin && !achievementDetail.aiReviewedAt && (
+                    <button type="button" className={button} disabled={blocked} onClick={() => markAiReviewed(achievementDetail.id)}>Xác nhận đúng</button>
+                  )}
+                  <button type="button" className={secondary} disabled={blocked} onClick={() => begin(achievementDetail)}><Pencil size={16} /> Chỉnh sửa</button>
+                </div>
+              )}
             </div>
             <dl className="grid gap-3 sm:grid-cols-2">
               <div><dt className="vault-meta">Loại</dt><dd>{achievementDetail.typeName || 'Chưa phân loại'}</dd></div>
@@ -623,6 +737,38 @@ export function Achievements() {
             : preview.image ? <img src={preview.url} alt={preview.name} className="achievement-file-preview object-contain" />
               : <p className="vault-meta">Xem trước hỗ trợ PDF và ảnh. Bạn có thể tải tệp đã lưu xuống để mở.</p>}
         </section>}
+      </Modal>
+      <Modal open={Boolean(permanentDeleteTarget)} onClose={() => !deletingPermanent && setPermanentDeleteTarget(null)} title="Xóa vĩnh viễn thành tích">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-700 dark:text-slate-200">
+            Thành tích <strong>{permanentDeleteTarget?.title}</strong> và toàn bộ tệp minh chứng đính kèm sẽ bị xóa vĩnh viễn khỏi hệ thống và không thể khôi phục.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className={secondary} disabled={deletingPermanent} onClick={() => setPermanentDeleteTarget(null)}>Hủy</button>
+            <button
+              type="button"
+              className="soft-btn-danger"
+              disabled={deletingPermanent}
+              onClick={async () => {
+                if (!permanentDeleteTarget || deletingPermanent) return;
+                setDeletingPermanent(true);
+                setError(null);
+                try {
+                  await api(`/achievements/${permanentDeleteTarget.id}/permanent`, 'DELETE');
+                  setPermanentDeleteTarget(null);
+                  setArchiveNotice({ title: 'Đã xóa vĩnh viễn ' + permanentDeleteTarget.title, permanent: true });
+                  await Promise.all([trash.reload(), state.reload()]);
+                } catch (err) {
+                  setError(err);
+                } finally {
+                  setDeletingPermanent(false);
+                }
+              }}
+            >
+              {deletingPermanent ? 'Đang xóa…' : 'Xóa vĩnh viễn'}
+            </button>
+          </div>
+        </div>
       </Modal>
     </Page>
   );

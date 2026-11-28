@@ -36,6 +36,6 @@ export default function ResetPassword() {
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={show} onChange={event => setShow(event.target.checked)} />Hiện mật khẩu</label>
       <button className="soft-btn-primary min-h-11 w-full" disabled={loading}>{loading ? 'Đang xử lý…' : 'Đặt lại mật khẩu'}</button>
     </form> : <p role="alert">Liên kết đặt lại mật khẩu không hợp lệ. Quay lại đăng nhập để yêu cầu liên kết mới.</p>}
-    <p className="mt-6 text-sm"><Link className="font-semibold text-teal-700 underline dark:text-teal-300" to="/login">Quay lại đăng nhập</Link></p>
+    <p className="mt-6 text-sm"><Link className="font-semibold text-brand-600 underline dark:text-blue-300" to="/login">Quay lại đăng nhập</Link></p>
   </div></main>;
 }

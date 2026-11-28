@@ -4,7 +4,7 @@ Ngày 15/11/2026: đã reset database dự án và áp dụng 2 migration V2 và
 
 Schema mới nằm tại [sqlserver/migrations/](sqlserver/migrations/). Runner database/scripts/migrate.js chỉ đọc chuỗi V2; không chạy migration cũ. Xem [hướng dẫn V2](sqlserver/README.md) và [thiết kế nghiệp vụ](../docs/requirements/PERSONAL_VAULT_V2.md).
 
-Chuỗi hiện hành gồm 8 migration và 38 khai báo bảng nghiệp vụ. Tại `91e9968`, `migrate:status` xác nhận đủ 8 migration đã áp dụng trên SQL Server local. Dùng verifier để lấy số ràng buộc và trạng thái schema trên DB đích.
+Chuỗi hiện hành gồm **10 migration** (`001`–`010`) và **40 khai báo bảng nghiệp vụ** (bổ sung `app.ingestion_batches`, `app.ingestion_items` ở `009_v3_zero_friction.sql` và cột `archived_at` trên `app.regulations` ở `010_regulation_archive.sql`). Dùng verifier để lấy số ràng buộc và trạng thái schema trên DB đích.
 
 ## Lệnh từ thư mục backend
 

@@ -7,8 +7,9 @@ Tiền tố mặc định `/api/v1`. Đây là chỉ mục các nhóm API hiện
 | Tài khoản | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/change-password`, `/auth/me`, `/me/profile` |
 | Tổ chức | `/organizations`, `/organizations/:id/members`, `/organizations/:id/invitations`, `/me/invitations`, `/invitations/:id/respond`, `/organizations/:id/access`, `/organizations/:id/link-requests`, `/organization-link-requests/:id/respond`, `/organizations/:id/notifications` |
 | Quản trị | `/admin/users`, `/admin/global-roles` |
-| Thành tích và minh chứng | `/achievements`, `/achievements/catalogs`, `/achievements/:id/restore`, `/achievements/:id/evidences`, `/evidences/:id`, `/evidence-files/:id/download`, `/evidence-files/:id/shares`, `/achievements/ai-extract` |
-| Quy chế | `/regulations/documents`, `/regulations/documents/:id/versions`, `/regulations/versions/:id`, `/regulations/versions/:id/groups`, `/regulations/versions/:id/criteria`, `/regulations/versions/:id/publish` |
+| Thành tích và minh chứng | `/achievements`, `/achievements/catalogs`, `/achievements/:id/restore`, `/achievements/:id/permanent`, `/achievements/:id/ai-review`, `/achievements/:id/evidences`, `/evidences/:id`, `/evidence-files/:id/download`, `/evidence-files/:id/shares`, `/achievements/ai-extract` |
+| Nhập hàng loạt & AI V3 | `/ingest/achievements/batch`, `/ingest/batches`, `/ingest/batches/:id`, `/regulations/auto-ingest` |
+| Quy chế | `/regulations/documents`, `/regulations/documents/:id/archive`, `/regulations/documents/:id/versions`, `/regulations/versions/:id`, `/regulations/versions/:id/groups`, `/regulations/versions/:id/criteria`, `/regulations/versions/:id/publish` |
 | Khám và KPI | `/ai/evaluations/structured`, `/ai/evaluations/direct`, `/ai/auto-discovery`, `/organizations/units/:id/ai-scan`, `/kpi/goals`, `/kpi/from-ai-gap`, `/kpi/goals/:id/progress`, `/kpi/goals/:id/tasks`, `/kpi/goals/:id/achievements` |
 | CV và tiện ích | `/cv/templates`, `/me/cv`, `/public/cv/:slug`, `/me/cv/export-docx`, `/ai/export-dossier-zip`, `/me/calendar/events`, `/notifications`, `/reports` |
 
@@ -41,3 +42,11 @@ API xét duyệt và khen thưởng đời trước có thể tra cứu trong l�
 ## File nguồn quy chế
 
 Tiền tố `/regulations/versions/:id/source`: POST multipart với một trường `file` PDF/DOCX tối đa 20 MiB; các trường tùy chọn `sourceUrl,collectedAt,issuingAuthority,isDemo` (chuỗi true/false). GET metadata/văn bản; GET `/preview` lấy bản xem trước; GET `/download` kiểm quyền và SHA256; POST `/extract` trích xuất; PATCH `/text` với `{text,confirmed:true}` nhập bản chép đã kiểm tra; POST `/ai-propose` chỉ trả đề xuất có căn cứ, không ghi tiêu chí; POST `/review` với `{confirmed:true}` xác nhận nguồn/bộ tiêu chí. Chỉnh sửa nội dung sau đó làm mất xác nhận. Công bố nguồn-backed cần xác nhận; bản công bố không sửa nguồn/nội dung. Không trả storage key hay URL static.
+
+## Nhập hàng loạt minh chứng & Tự tách quy chế (V3)
+
+- `POST /ingest/achievements/batch`: Nhận tối đa 30 tệp multipart (`files`, 10 MB/tệp), kiểm tra trùng SHA-256 trên kho cá nhân, tạo `ingestion_batches` và xử lý nền (concurrency 3) bằng AI Vision (`vision.js`). Kết quả trích xuất thành công tự lưu thành `achievements` với `ai_origin=1`, `ai_confidence` và gắn `evidence_files` + đồng bộ KPI liên kết; tệp mờ/lỗi được tách sang trạng thái `NEEDS_MANUAL`. Theo dõi tiến độ qua `GET /ingest/batches` và `GET /ingest/batches/:id`.
+- `PATCH /achievements/:id/ai-review`: Đánh dấu người dùng đã rà soát nhanh/xác nhận bản ghi AI tự điền (`ai_reviewed_at`).
+- `DELETE /achievements/:id/permanent`: Xóa vĩnh viễn thành tích đã nằm trong thùng rác (`deleted_at IS NOT NULL`), dọn các liên kết đánh giá/KPI/CV/chia sẻ/ingestion và xóa tệp vật lý trong kho private.
+- `POST /regulations/auto-ingest`: Nhận 1 tệp PDF/DOCX quy chế (tối đa 20 MiB), trích xuất văn bản, gọi AI (`proposeMultiAwardRegulation`) tách thành nhiều gói danh hiệu độc lập kèm hậu kiểm `source_quote` nguyên văn, tự động tạo quy chế cá nhân (`ai_extracted=1`), đánh dấu đã duyệt, công bố (`PUBLISHED`) và tạo `OWNED` adoption để khám ngay.
+- `PATCH /regulations/documents/:id/archive`: Nhận `{ archived: boolean }` để lưu trữ (`archived_at`) hoặc khôi phục hiển thị quy chế khỏi danh sách mặc định.

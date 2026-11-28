@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import config from '../config/env.js';
+import { DeepSeekProvider } from '../integrations/ai/providers/deepseekProvider.js';
 import { PoolProvider } from '../integrations/ai/providers/poolProvider.js';
 import { GroqProvider } from '../integrations/ai/providers/groqProvider.js';
 import { OpenRouterProvider } from '../integrations/ai/providers/openrouterProvider.js';
@@ -27,6 +28,7 @@ const directEvaluationSchema = z.object({
 
 function resolveProvider(provided) {
   if (provided) return provided;
+  if (config.DEEPSEEK_API_KEY) return new DeepSeekProvider();
   if (config.AI_POOL_URL) return new PoolProvider(config.AI_POOL_URL, config.AI_POOL_TOKEN, config.AI_POOL_MODE);
   if (config.AI_PROVIDER === 'groq') return new GroqProvider();
   if (config.AI_PROVIDER === 'openrouter') return new OpenRouterProvider();
@@ -116,6 +118,9 @@ export async function evaluateDirectWithAI({
       systemPrompt,
       temperature: 0,
       maxTokens: provider.isPool ? 4096 : 6000,
+      thinking: { type: 'enabled' },
+      reasoningEffort: 'low',
+      responseFormat: { type: 'json_object' },
       signal: AbortSignal.timeout(config.AI_TIMEOUT_MS),
     });
 

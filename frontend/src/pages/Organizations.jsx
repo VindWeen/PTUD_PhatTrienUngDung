@@ -21,7 +21,7 @@ function OrgHierarchyTree({ org, parentOrg, childUnits }) {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="text-xs font-bold text-teal-700 dark:text-teal-400 hover:underline flex items-center gap-1.5"
+        className="text-xs font-bold text-brand-600 dark:text-blue-400 hover:underline flex items-center gap-1.5"
       >
         <Network size={14} />
         <span>Cơ cấu phân tầng tổ chức</span>
@@ -44,10 +44,10 @@ function OrgHierarchyTree({ org, parentOrg, childUnits }) {
           )}
 
           {/* Đơn vị hiện tại (Active) */}
-          <div className="flex items-center gap-2 pl-4 py-1 border-l-2 border-teal-500 font-bold text-teal-800 dark:text-teal-300">
-            <span className="w-2 h-2 rounded-full bg-teal-500"></span>
+          <div className="flex items-center gap-2 pl-4 py-1 border-l-2 border-blue-500 font-bold text-brand-700 dark:text-blue-300">
+            <span className="w-2 h-2 rounded-full bg-blue-500"></span>
             <span>{org.name}</span>
-            <span className="px-1.5 py-0.5 rounded-full bg-teal-100 dark:bg-teal-950 text-[10px] font-bold text-teal-800 dark:text-teal-200">
+            <span className="px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-[10px] font-bold text-brand-700 dark:text-blue-200">
               Đang chọn ({displayLabel(org.organization_type)})
             </span>
           </div>
@@ -225,20 +225,20 @@ export function Organizations() {
         </Load>
       </Modal>
 
-      <nav aria-label="Đường dẫn" className="flex items-center gap-2 text-sm"><button type="button" className="min-h-11 text-teal-700" onClick={() => setSelected(null)}>Tổ chức</button>{selected && <span> / Chi tiết tổ chức</span>}</nav>
+      <nav aria-label="Đường dẫn" className="flex items-center gap-2 text-sm"><button type="button" className="min-h-11 text-brand-600" onClick={() => setSelected(null)}>Tổ chức</button>{selected && <span> / Chi tiết tổ chức</span>}</nav>
       <Modal open={renameOpen} onClose={() => setRenameOpen(false)} title="Đổi tên tổ chức"><form className="space-y-4" onSubmit={async e => { e.preventDefault(); try { await api("/organizations/" + selected, "PATCH", { name: organizationName }); await state.reload(); setRenameOpen(false); } catch (err) { setError(err); } }}><Field label="Tên tổ chức"><input required maxLength={300} className={input} value={organizationName} onChange={e => setOrganizationName(e.target.value)} /></Field><button className={button}>Lưu thay đổi</button></form></Modal>
       {/* KHÔNG GIAN TỔ CHỨC ĐƯỢC CHỌN (HIỂN THỊ RÕ RÀNG VỚI NÚT ĐÓNG NỔI BẬT) */}
       {selected && selectedOrg && (
         <section id="active-org-workspace" className="p-6 mb-6 rounded-2xl bg-white dark:bg-slate-800 space-y-5 transition-all">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-700">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200 flex items-center justify-center font-bold text-lg">
+              <div className="w-12 h-12 rounded-2xl bg-blue-100 text-brand-700 dark:bg-blue-950 dark:text-blue-200 flex items-center justify-center font-bold text-lg">
                 <Building2 size={24} />
               </div>
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">{selectedOrg.name}</h2>{permitted(selected, "STRUCTURE_MANAGE") && <button type="button" className="min-h-11 min-w-11" aria-label="Đổi tên tổ chức" onClick={() => { setOrganizationName(selectedOrg.name); setRenameOpen(true); }}><Pencil size={17} /></button>}
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-950 dark:text-teal-300">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-brand-600 border border-blue-200 dark:bg-blue-950 dark:text-blue-300">
                     {displayLabel(selectedOrg.organization_type)}
                   </span>
                 </div>
@@ -258,7 +258,7 @@ export function Organizations() {
           <nav aria-label="Nội dung chi tiết tổ chức" className="flex flex-wrap gap-x-5 border-b border-slate-200 dark:border-slate-700">
             {workspaceTabs.map(([id, label]) => (
               <button key={id} type="button" aria-pressed={activeTab === id}
-                className={'min-h-11 border-b-2 px-2 text-sm font-semibold ' + (activeTab === id ? 'border-teal-600 text-teal-700 dark:text-teal-300' : 'border-transparent text-slate-600 hover:text-teal-700 dark:text-slate-300')}
+                className={'min-h-11 border-b-2 px-2 text-sm font-semibold ' + (activeTab === id ? 'border-brand-600 text-brand-600 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-brand-600 dark:text-slate-300')}
                 onClick={() => setWorkspaceTab(id)}>
                 {label}
               </button>
@@ -318,7 +318,7 @@ export function Organizations() {
                       onChange={e => setEmail(e.target.value)}
                     />
                   </Field>
-                  {inviteMessage && <p className="text-sm text-teal-700 dark:text-teal-300" role="status">{inviteMessage}</p>}
+                  {inviteMessage && <p className="text-sm text-brand-600 dark:text-blue-300" role="status">{inviteMessage}</p>}
                   {inviteFailures.length > 0 && <ul className="space-y-1 text-sm text-rose-700 dark:text-rose-300" role="alert">{inviteFailures.map(item => <li key={item.address}>{item.address} · {item.message}</li>)}</ul>}
                   <div className="flex flex-wrap justify-between items-center gap-2 pt-1">
                     <span className="vault-meta">
@@ -484,7 +484,7 @@ function OrganizationTools({ organizationId, organizations, members, permissions
   return (
     <div className="space-y-4">
       <ErrorMessage error={error} />
-      {message && <p role="status" className="p-3 rounded-xl bg-teal-50 text-teal-800 text-xs font-semibold">{message}</p>}
+      {message && <p role="status" className="p-3 rounded-xl bg-blue-50 text-brand-700 text-xs font-semibold">{message}</p>}
 
       {permissions.members && (
         <section hidden={activeTab !== 'members'} className="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-700">
@@ -692,7 +692,7 @@ function OrganizationMembers({ organizationId, members, canView, canEdit, canMan
                   </td>
                   {isMembership && <td className="px-4 py-3"><div className="space-y-1">{(person.memberships || [person]).map(member => (
                     <div key={member.organization_id || organizationId}>{member.organization_name || organizations.find(org => String(org.id) === String(organizationId))?.name}
-                      {member.organization_id && String(member.organization_id) !== String(organizationId) && <button type="button" className="ml-2 min-h-11 text-teal-700 underline" onClick={() => onOpenOrganization(member.organization_id)}>Xem đơn vị</button>}
+                      {member.organization_id && String(member.organization_id) !== String(organizationId) && <button type="button" className="ml-2 min-h-11 text-brand-600 underline" onClick={() => onOpenOrganization(member.organization_id)}>Xem đơn vị</button>}
                     </div>
                   ))}</div></td>}
                   {isMembership && <td className="px-4 py-3">{manager ? 'Quản lý' : person.title || 'Thành viên'}</td>}
@@ -701,7 +701,7 @@ function OrganizationMembers({ organizationId, members, canView, canEdit, canMan
                     <td className="px-2 py-1">
                       <div className="flex flex-wrap">
                         {canEdit && editable && <button type="button" aria-label={"Chỉnh sửa quyền của " + (person.full_name || person.email)} title="Chỉnh sửa quyền" disabled={!accessReady || removing !== null}
-                          className={actionClass + ' text-teal-700 dark:text-teal-300'}
+                          className={actionClass + ' text-brand-600 dark:text-blue-300'}
                           onClick={() => setEditor({ person, grants })}><Pencil size={17} /></button>}
                         {isMembership && canManage && editable && memberIds.has(String(person.user_id)) && <button type="button" aria-label={"Xóa " + (person.full_name || person.email) + " khỏi tổ chức"} title="Xóa khỏi tổ chức" disabled={removing !== null}
                           className={actionClass + ' text-rose-700 dark:text-rose-300'}
@@ -730,7 +730,7 @@ function OrganizationMembers({ organizationId, members, canView, canEdit, canMan
         <p className="pb-3 text-sm text-slate-600 dark:text-slate-300">{visibleMembers.length} / {totalPeople} thành viên</p>
       </div>}
       <ErrorMessage error={error || (canEdit ? access.error : null)} />
-      {message && <p role="status" className="text-sm text-teal-700 dark:text-teal-300">{message}</p>}
+      {message && <p role="status" className="text-sm text-brand-600 dark:text-blue-300">{message}</p>}
       {canView && visibleMembers.length > 0 ? renderTable(visibleMembers, true) : (
         <p className="text-sm text-slate-600 dark:text-slate-300">
           {canView ? allMembers.length ? 'Không có thành viên phù hợp với bộ lọc.' : 'Chưa có thành viên trong tổ chức.' : 'Bạn cần quyền xem danh sách thành viên.'}
@@ -843,18 +843,18 @@ function OrganizationPermissionDialog({ editor, accessUrl, onClose, onSaved }) {
         <div hidden={reviewing} className="max-h-[48dvh] overflow-y-auto pr-2 space-y-4">
           {organizationPermissionGroups.map(([group, labels]) => (
             <fieldset key={group} disabled={saving} className="rounded-xl border border-slate-200 px-3 dark:border-slate-700">
-              <legend className="px-1 text-sm font-semibold"><label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="accent-teal-700" ref={node => { if (node) node.indeterminate = Object.keys(labels).some(code => choices.has(code)) && !Object.keys(labels).every(code => choices.has(code)); }} checked={Object.keys(labels).every(code => choices.has(code))} onChange={e => { const enabled = e.target.checked; setChoices(previous => { const next = new Map(previous); for (const code of Object.keys(labels)) { if (enabled) next.set(code, previous.get(code) ?? false); else next.delete(code); } return next; }); }} />{group}</label></legend>
+              <legend className="px-1 text-sm font-semibold"><label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="accent-brand-600" ref={node => { if (node) node.indeterminate = Object.keys(labels).some(code => choices.has(code)) && !Object.keys(labels).every(code => choices.has(code)); }} checked={Object.keys(labels).every(code => choices.has(code))} onChange={e => { const enabled = e.target.checked; setChoices(previous => { const next = new Map(previous); for (const code of Object.keys(labels)) { if (enabled) next.set(code, previous.get(code) ?? false); else next.delete(code); } return next; }); }} />{group}</label></legend>
               <div className="divide-y divide-slate-200 dark:divide-slate-700">
                 {Object.entries(labels).map(([code, label]) => (
                   <div key={code} className="flex flex-wrap items-center justify-between gap-x-4">
                     <label className="flex min-h-11 items-center gap-2 text-sm">
-                      <input type="checkbox" className="accent-teal-700" checked={choices.has(code)}
+                      <input type="checkbox" className="accent-brand-600" checked={choices.has(code)}
                         onChange={e => change(code, e.target.checked ? false : undefined)} />
                       {label}
                     </label>
                     {choices.has(code) && (
                       <label className="flex min-h-11 items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                        <input type="checkbox" className="accent-teal-700" checked={choices.get(code)}
+                        <input type="checkbox" className="accent-brand-600" checked={choices.get(code)}
                           aria-label={label + ' — Bao gồm đơn vị trực thuộc'}
                           onChange={e => change(code, e.target.checked)} />
                         Bao gồm đơn vị trực thuộc

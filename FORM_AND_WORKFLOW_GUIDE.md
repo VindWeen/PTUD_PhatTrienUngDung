@@ -18,7 +18,7 @@ Bấm **Thêm thành tích** để mở **Thêm thành tích mới**, hoặc b�
 | Vai trò tham gia | Ô văn bản với bản ghi mới | Không | `attributes.role`. Với loại công bố, gợi ý nhập là «Ví dụ: Tác giả chính, đồng tác giả». |
 | Xếp loại / Giải thưởng | Ô văn bản với bản ghi mới | Không | `attributes.grade` |
 | Mô tả chi tiết | Ô nhiều dòng, tối đa 20.000 ký tự | Không | `description` |
-| Kéo thả hoặc chọn tài liệu để AI đọc | Kéo thả hoặc chọn một tệp PDF, DOCX, JPG, JPEG hoặc PNG | Không | Giữ một tệp chờ lưu. Chọn tệp khởi chạy trích xuất ngay. |
+| Kéo thả hoặc chọn tài liệu để AI đọc | Kéo thả hoặc chọn 1 hay nhiều tệp PDF, DOCX, JPG, JPEG hoặc PNG (khi thêm mới hỗ trợ chọn nhiều tệp tối đa 30 tệp cho luồng nhập hàng loạt) | Không | Chọn 1 tệp khởi chạy trích xuất đơn lẻ; chọn nhiều tệp (hoặc thả vào vùng batch) gọi `POST /ingest/achievements/batch`. |
 | Kéo thả hoặc chọn tệp minh chứng | Bộ chọn một tệp với cùng định dạng, trong mục **Minh chứng** của bản ghi đã có | Không | Tải lên ngay; dùng được trong ngăn xem và ngăn sửa. |
 | Tên thông tin khác | Ô văn bản tối đa 80 ký tự và nút **Thêm** | Không | Tạo một khóa trong `attributes`. Giá trị được nhập ở ô sinh ra sau đó. |
 
@@ -83,7 +83,13 @@ Thuộc tính AI điền có thể hiện như dòng bổ sung khi loại đang 
 
 Backend kiểm tra tiêu đề, ngày và ID loại nếu có, lưu loại ở cột riêng và lưu thuộc tính vào `attributes_json`. API nhận danh mục bỏ trống dưới dạng `null`. Khi lưu bản ghi thành công, frontend mới gửi tệp đang chờ qua multipart `POST /achievements/:id/evidences`. Nếu lần tải này thất bại, bản ghi thành tích đã được lưu và có nút **Thử tải lại**. Tệp cũ có thể xem, tải, trích xuất lại hoặc xóa bằng hành động riêng.
 
-Nguồn mã: [Achievements.jsx](frontend/src/pages/Achievements.jsx), [achievementFields.js](frontend/src/pages/achievementFields.js), [vaultRoutes.js](backend/src/modules/vaultRoutes.js), [seed-lecturer-demo.mjs](scripts/seed-lecturer-demo.mjs).
+### Luồng nhập hàng loạt V3 (`POST /ingest/achievements/batch`) & Thùng rác
+
+- **Kéo thả hàng loạt:** Khi chọn nhiều tệp (tối đa 30 tệp, 10 MB/tệp), backend kiểm tra mã băm SHA-256 trên kho cá nhân (bỏ qua trùng lặp với trạng thái `SKIPPED_DUPLICATE`) và đẩy các tệp mới vào hàng đợi xử lý nền (concurrency 3). Frontend polling `GET /ingest/batches/:id` hiển thị tiến độ *Thành công* / *Cần bổ sung* (`NEEDS_MANUAL`).
+- **Tự lưu & rà soát:** Các tệp trích xuất thành công được tự động lưu vào kho với nhãn **`AI tự điền`** (`ai_origin=1`, `ai_confidence`), phân loại 2 lớp (danh mục chuẩn + `tags` trong `attributes_json`) và tự đồng bộ KPI liên kết (`kpiAutoSync.js`). Khi mở sửa hoặc xác nhận nhanh, UI gọi `PATCH /achievements/:id/ai-review`.
+- **Xóa vĩnh viễn:** Trong tab Thùng rác, thành tích đã xóa mềm có thể khôi phục (`POST /achievements/:id/restore`) hoặc xóa vĩnh viễn (`DELETE /achievements/:id/permanent`).
+
+Nguồn mã: [Achievements.jsx](frontend/src/pages/Achievements.jsx), [achievementFields.js](frontend/src/pages/achievementFields.js), [vaultRoutes.js](backend/src/modules/vaultRoutes.js), [ingestionRoutes.js](backend/src/modules/ingestionRoutes.js), [seed-lecturer-demo.mjs](scripts/seed-lecturer-demo.mjs).
 
 ## 2. Kho quy chế — /regulations
 
@@ -125,17 +131,13 @@ Form gửi `POST /regulations/versions/:id/groups` hoặc `/criteria` khi thêm,
 
 **Ví dụ từ repo.** Có thể dùng form để tạo tiêu chí «Có ít nhất một quyết định Chiến sĩ thi đua cơ sở»: chọn **[DEMO] Chiến sĩ thi đua**, **Ít nhất**, **1**, và điền căn cứ. Tiêu chí seed của `QC-CSTDBT-2026` lại đếm **ba năm liên tục** theo ngày đạt và lọc `attributes.kind = "cstd"`. Giao diện đọc được mô tả rule seed này, còn form hiện tại chỉ tạo được ví dụ đếm đơn giản bên trên.
 
-### Bước 3. Nguồn PDF/DOCX, AI và lưu trữ
+### Bước 3. Nguồn PDF/DOCX, Tự tách đa danh hiệu AI & Lưu trữ
 
-Phần **Văn bản nguồn & Tài liệu căn cứ** trong chi tiết phiên bản hiện cho xem tên nguồn, cơ quan, đối tượng, loại nguồn, trích dẫn và ghi chú nếu có. Với tệp đã lưu, có thể bấm tên để xem PDF hoặc bản văn DOCX, và **Tải văn bản** để lấy file gốc. Modal tạo mới và bản nháp hiện **không có input upload hay nút trích xuất/đề xuất tiêu chí AI**. Luồng tạo tiêu chí trên màn hình hiện là nhập tay vào form ở bước 2.
+1. **Tải lên tự tách đa danh hiệu (Zero-Friction V3):** Tại màn hình Kho quy chế, người dùng có thể kéo thả hoặc chọn tệp PDF/DOCX (tối đa 10 tệp từ UI, 20 MB/tệp) để gọi `POST /regulations/auto-ingest`. Backend trích xuất văn bản, gọi AI (`proposeMultiAwardRegulation` qua DeepSeek `thinking: enabled`, `reasoning_effort: "low"`) tách thành nhiều gói danh hiệu độc lập kèm hậu kiểm `source_quote` khớp nguyên văn, tự động tạo quy chế cá nhân (`ai_extracted=1`), đánh dấu đã duyệt, công bố (`PUBLISHED`) và tạo `OWNED` adoption để khám ngay.
+2. **Nguồn PDF/DOCX trên từng bản nháp:** Phần **Văn bản nguồn & Tài liệu căn cứ** trong chi tiết phiên bản cho xem tên nguồn, cơ quan, đối tượng, loại nguồn, trích dẫn và ghi chú, xem PDF qua blob hoặc bản văn DOCX và **Tải văn bản**. Trên bản nháp có quyền quản lý, UI hỗ trợ tải lên tệp nguồn (`POST /regulations/versions/:id/source`), trích xuất (`POST /source/extract`), lưu bản chép thủ công (`PATCH /source/text`), đề xuất AI (`POST /source/ai-propose`) và xác nhận (`POST /source/review`).
+3. **Lưu trữ / Khôi phục quy chế:** Chủ sở hữu hoặc quản lý có quyền có thể lưu trữ hoặc bỏ lưu trữ quy chế qua `PATCH /regulations/documents/:id/archive` (`{ archived: boolean }`).
 
-Backend đã có một luồng riêng tại `/regulations/versions/:id/source`, yêu cầu quyền sửa bản nháp cho các thao tác ghi:
-
-1. `POST /source` nhận một PDF/DOCX tối đa 20 MiB qua multipart `file`, kèm metadata tùy chọn. API lưu tệp vào thư mục nguồn quy chế riêng, lưu khóa, MIME, dung lượng và SHA-256 trong database. Thay nguồn đặt lại trạng thái xác nhận.
-2. `POST /source/extract` trích văn bản; `PATCH /source/text` lưu văn bản đã được người dùng xác nhận. `POST /source/ai-propose` chỉ chạy khi đã có văn bản trích xuất và trả gợi ý, không tự tạo tiêu chí.
-3. `POST /source/review` với `confirmed: true` ghi nhận xác nhận sau khi nguồn đã được trích xuất. Các thao tác ghi này chưa được nối nút từ màn hình Kho quy chế.
-
-Ví dụ, seed chép `luat-thi-dua-khen-thuong-06-2022-signed.pdf` từ `scripts/demo/regulations/` vào kho tệp nguồn kèm metadata. Đây là dữ liệu nạp qua script. Việc có API xem PDF hay có bản ghi seed trong database không đồng nghĩa uploader đã xuất hiện trên UI. Các mã demo văn bản cũ như `DEMO-TDKT-LUAT-2022` còn thuộc danh sách ẩn khỏi một số luồng danh mục, nên không dùng chính mã đó để minh họa một mục mới xuất hiện trên trang đối chiếu.
+Ví dụ, seed chép `luat-thi-dua-khen-thuong-06-2022-signed.pdf` từ `scripts/demo/regulations/` vào kho tệp nguồn kèm metadata. Đây là dữ liệu nạp qua script. Các mã demo văn bản cũ như `DEMO-TDKT-LUAT-2022` còn thuộc danh sách ẩn khỏi một số luồng danh mục, nên không dùng chính mã đó để minh họa một mục mới xuất hiện trên trang đối chiếu.
 
 ### Bước 4. Công bố và chọn quy chế để đối chiếu
 

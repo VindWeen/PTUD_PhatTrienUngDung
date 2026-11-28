@@ -77,7 +77,7 @@ export default function NumberedPagination({ page, totalPages, onPageChange }) {
               onClick={() => onPageChange(p)}
               className={`min-w-[34px] h-[34px] px-2.5 rounded-xl text-xs font-bold transition-all ${
                 isActive
-                  ? 'bg-teal-700 text-white shadow-sm shadow-teal-700/20'
+                  ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800'
               }`}
             >

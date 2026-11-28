@@ -1,8 +1,8 @@
 # Kho thành tích cá nhân
 
-Dự án lưu thành tích và minh chứng cá nhân, đối chiếu hồ sơ với quy chế, theo dõi mục tiêu và tạo CV công khai. Tổ chức nhiều cấp hỗ trợ thành viên theo quyền được giao. Xem [use case và ERD V2](docs/requirements/PERSONAL_VAULT_V2.md).
+Dự án lưu thành tích và minh chứng cá nhân, đối chiếu hồ sơ với quy chế, theo dõi mục tiêu và tạo CV công khai, tích hợp quy trình tự động hóa **Zero-Friction V3** (nhập minh chứng hàng loạt bằng AI, tự tách quy chế đa danh hiệu, đánh giá AI trực tiếp và lưu trữ quy chế). Tổ chức nhiều cấp hỗ trợ thành viên theo quyền được giao. Xem [use case và ERD V2](docs/requirements/PERSONAL_VAULT_V2.md) và [kiến trúc Zero-Friction V3](docs/requirements/ZERO_FRICTION_AI_WORKFLOW_V3.md).
 
-Backend gắn router nghiệp vụ từ `backend/src/modules/`. Frontend đăng ký các trang trong [AppRoutes.jsx](frontend/src/routes/AppRoutes.jsx). Migration hiện hành nằm trong [database/sqlserver/migrations](database/sqlserver/migrations). Cá nhân không cần thuộc tổ chức để sử dụng kho. Kết quả khám đối chiếu dữ liệu đã khai, không phải quyết định công nhận danh hiệu.
+Backend gắn 7 router nghiệp vụ từ `backend/src/modules/`. Frontend đăng ký các trang trong [AppRoutes.jsx](frontend/src/routes/AppRoutes.jsx). Migration hiện hành (`001`–`010`) nằm trong [database/sqlserver/migrations](database/sqlserver/migrations). Cá nhân không cần thuộc tổ chức để sử dụng kho. Kết quả khám đối chiếu dữ liệu đã khai, không phải quyết định công nhận danh hiệu.
 
 ## Chạy local
 
@@ -33,9 +33,9 @@ node --env-file=backend/.env scripts/seed-lecturer-demo.mjs --apply --database=P
 
 - Trong `backend/`, `npm test` kiểm tra độc lập; `npm run test:sqlserver` chạy kiểm tra schema, danh tính, đánh giá và API V2 trên SQL Server với dữ liệu kiểm thử rollback.
 - Trong `frontend/`, chạy `npm run lint`, `npm test` và `npm run build`.
-- Tại mốc `91e9968` (trước khi bổ sung đánh giá AI trực tiếp, đồng bộ KPI tự động và mailer SMTP), frontend lint và build đạt, 18/18 test frontend đạt, 27/27 test backend độc lập và 51/51 test tích hợp SQL Server đạt. `migrate:status` xác nhận cả 8 migration đã áp dụng.
-- OCR và đánh giá AI trực tiếp (`/ai/evaluations/direct`) cần cấu hình dịch vụ AI/AI Pool; khôi phục mật khẩu và thông báo qua email cần cấu hình SMTP (`SMTP_USER`, `SMTP_PASS`, `APP_PUBLIC_URL`). Quy chế cần được xây dựng và xác minh trước khi kết quả khám có ý nghĩa.
+- Kiểm thử đơn vị hiện hành: `backend` đạt **34/34** test độc lập (gồm runner, evaluator, quyền, nguồn quy chế, AI Pool, Direct AI, DeepSeek provider và V3 ingestion); `frontend` đạt **19/19** test. Chuỗi schema hiện hành gồm **10 migration** (`001`–`010`) và **40 bảng nghiệp vụ**.
+- OCR/AI Vision, nhập hàng loạt, tự tách quy chế đa danh hiệu và đánh giá AI trực tiếp (`/ai/evaluations/direct`) ưu tiên cấu hình **DeepSeek** (`DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL=deepseek-flash`) và hỗ trợ fallback qua Cloudflare AI Pool / Groq / OpenRouter / Gemini; khôi phục mật khẩu và thông báo qua email sử dụng **Gmail SMTP** (`SMTP_USER`, `SMTP_PASS`, `APP_PUBLIC_URL`). Quy chế cần được xây dựng và xác minh trước khi kết quả khám có ý nghĩa.
 
-Backend, frontend và migration trong nhánh này dùng kiến trúc V2. Lịch sử triển khai trước V2 có thể tra cứu trong Git.
+Backend, frontend và migration hiện hành xây dựng trên nền kiến trúc V2 mở rộng cho Zero-Friction V3. Lịch sử triển khai trước đó có thể tra cứu trong Git.
 
 Xem [database](database/README.md), [chỉ mục API](docs/api/API_REFERENCE.md) và [mục lục tài liệu](docs/README.md).

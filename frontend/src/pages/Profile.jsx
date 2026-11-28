@@ -54,26 +54,26 @@ export function Profile() {
   }
 
   return (
-    <Page title="Hồ sơ & CV" description="Quản lý thông tin, thiết kế CV và bảo mật tài khoản.">
+    <Page title="Hồ sơ & e-Portfolio" description="Quản lý thông tin cá nhân, hồ sơ thành tích số (e-Portfolio) và bảo mật tài khoản.">
       <VaultTabs
         items={[
           ["personal", "Thông tin cá nhân"],
-          ["cv", "Thiết kế & Xuất CV"],
+          ["cv", "e-Portfolio (Hồ sơ số)"],
           ["security", "Bảo mật tài khoản"]
         ]}
         value={tab}
-        onChange={setTab} label="Hồ sơ và CV"
+        onChange={setTab} label="Hồ sơ và e-Portfolio"
       >
         {tab === 'personal' && (
           <Load state={state}>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Cột trái: Thẻ định danh cá nhân */}
               <div className="lg:col-span-4 soft-card p-5 flex flex-col items-start">
-                <div className="h-12 w-12 rounded-xl bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200 flex items-center justify-center text-xl font-bold mb-3">
+                <div className="h-12 w-12 rounded-xl bg-blue-100 text-brand-700 dark:bg-blue-950 dark:text-blue-200 flex items-center justify-center text-xl font-bold mb-3">
                   {(form.fullName || state.data?.fullName || 'U').charAt(0).toUpperCase()}
                 </div>
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">{form.fullName || state.data?.fullName || 'Hồ sơ người dùng'}</h2>
-                <span className="inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-950 dark:text-teal-300">
+                <span className="inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-brand-600 border border-blue-200 dark:bg-blue-950 dark:text-blue-300">
                   {displayLabel(form.personType || state.data?.personType || 'STUDENT')}
                 </span>
                 <p className="text-xs text-slate-500 mt-2 truncate max-w-full">{state.data?.email}</p>
@@ -96,17 +96,17 @@ export function Profile() {
                 </div>
 
                 <button type="button" className="soft-btn-secondary w-full text-xs mt-2" onClick={() => setTab('cv')}>
-                  Chỉnh sửa CV
+                  Chỉnh sửa e-Portfolio
                 </button>
               </div>
 
               {/* Cột phải: Form thông tin cá nhân */}
               <form className="lg:col-span-8 soft-card p-6 space-y-5" onSubmit={save}>
                 <ErrorMessage error={error} />
-                {message && <p role="status" className="p-3 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 text-sm font-semibold">{message}</p>}
+                {message && <p role="status" className="p-3 rounded-xl bg-blue-50 text-brand-700 border border-blue-200 text-sm font-semibold">{message}</p>}
 
                 <div>
-                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider text-teal-700 dark:text-teal-400 mb-3">
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider text-brand-600 dark:text-blue-400 mb-3">
                     Thông tin cơ bản
                   </h3>
                   <div className="vault-form-grid">
@@ -129,7 +129,7 @@ export function Profile() {
                 </div>
 
                 <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
-                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider text-teal-700 dark:text-teal-400 mb-3">
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider text-brand-600 dark:text-blue-400 mb-3">
                     Giới thiệu & Mục tiêu
                   </h3>
                   <div className="space-y-4">

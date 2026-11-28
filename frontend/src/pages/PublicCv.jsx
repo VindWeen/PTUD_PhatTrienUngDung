@@ -13,7 +13,7 @@ export function PublicCv() {
     <main className="public-cv min-h-screen bg-slate-100 p-4 sm:p-8 text-slate-800 print:bg-white print:p-0">
       <div className="mx-auto max-w-4xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-          <span className="text-xs font-medium text-slate-500">CV công khai · Chỉ hiển thị thông tin đã được chủ sở hữu cho phép</span>
+          <span className="text-xs font-medium text-slate-500">e-Portfolio công khai · Hồ sơ thành tích số</span>
           {state.data && (
             <button
               type="button"
@@ -29,12 +29,12 @@ export function PublicCv() {
           <Load state={state} />
         ) : state.error ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-            <h1 className="text-xl font-bold text-slate-800">CV này hiện không khả dụng</h1>
+            <h1 className="text-xl font-bold text-slate-800">e-Portfolio này hiện không khả dụng</h1>
             <p className="mt-2 text-sm text-slate-600">Chủ sở hữu đã tạm ẩn liên kết chia sẻ hoặc đường dẫn không tồn tại.</p>
           </div>
         ) : state.data && (
           <CvDocument
-            fullName={state.data.contact?.fullName || 'CV cá nhân'}
+            fullName={state.data.contact?.fullName || 'Hồ sơ thành tích số'}
             headline={state.data.headline}
             bio={state.data.bio}
             templateId={state.data.templateId}

@@ -306,9 +306,11 @@ export default function DashboardCalendar() {
               <div className="cal-dialog-list">
                 <div className="cal-list-head">
                   <h3>Danh sách sự kiện ({selectedEvents.length})</h3>
-                  <button type="button" className="cal-btn-add" onClick={beginCreate} disabled={busy}>
-                    <Plus size={16} aria-hidden="true" /> Thêm sự kiện
-                  </button>
+                  {(!form || editingId) && (
+                    <button type="button" className="cal-btn-add" onClick={beginCreate} disabled={busy}>
+                      <Plus size={16} aria-hidden="true" /> Thêm sự kiện
+                    </button>
+                  )}
                 </div>
 
                 {notice && <p role="status" className="cal-notice">{notice}</p>}
@@ -319,10 +321,16 @@ export default function DashboardCalendar() {
                   <div className="cal-empty-card">
                     <CalendarDays size={28} className="text-slate-400 mb-2" />
                     <p className="font-semibold text-slate-700">Ngày này chưa có sự kiện</p>
-                    <p className="text-xs text-slate-500 mt-1">Bạn có thể tạo lịch xét duyệt, hạn nộp hoặc ghi chú mới.</p>
-                    <button type="button" className="cal-btn-add mt-3" onClick={beginCreate} disabled={busy}>
-                      + Thêm sự kiện ngay
-                    </button>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {form && !editingId
+                        ? 'Điền thông tin ở khung bên phải để thêm sự kiện cho ngày này.'
+                        : 'Bạn có thể tạo lịch xét duyệt, hạn nộp hoặc ghi chú mới.'}
+                    </p>
+                    {!form && (
+                      <button type="button" className="cal-btn-add mt-3" onClick={beginCreate} disabled={busy}>
+                        <Plus size={14} aria-hidden="true" /> Thêm sự kiện ngay
+                      </button>
+                    )}
                   </div>
                 ) : (
                   selectedEvents.map(item => (

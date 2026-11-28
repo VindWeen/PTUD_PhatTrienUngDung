@@ -5,9 +5,9 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { authenticate } from './access.js';
 import { authorizeRegulation, canReadVersion } from './regulationAccess.js';
-import { query, withTransaction, one, id, route, ok, body } from './shared.js';
+import { query, withTransaction, one, id, route, ok, body, insertId } from './shared.js';
 import { ForbiddenError, ValidationError, NotFoundError, ConflictError } from '../utils/errors.js';
-import { MAX_SOURCE_BYTES, MAX_TEXT_CHARS, saveSource, discardSource, sourcePath, extractSourceText, proposeSourceCriteria } from './regulationSources.js';
+import { MAX_SOURCE_BYTES, MAX_TEXT_CHARS, saveSource, discardSource, sourcePath, extractSourceText, proposeSourceCriteria, proposeMultiAwardRegulation } from './regulationSources.js';
 
 const router = Router();
 router.use(authenticate);
@@ -68,7 +68,7 @@ router.post(`${base}/extract`, route(async (req, res) => {
   const key = id(req.params.id);
   await withTransaction(async ({ query: db }) => editable(req.user.userId, key, db));
   const file = await source(key); let text, failure;
-  try { text = await extractSourceText(await readSource(file), file.mime_type); }
+  try { text = await extractSourceText(await readSource(file), file.mime_type, { allowOcr: true }); }
   catch (error) { failure = error instanceof ValidationError || error instanceof ConflictError || error instanceof NotFoundError ? error.message : 'Không đọc được tệp nguồn; kiểm tra tệp hoặc nhập thủ công.'; }
   await withTransaction(async ({ query: db }) => {
     await editable(req.user.userId, key, db);
@@ -117,4 +117,104 @@ router.post(`${base}/review`, route(async (req, res) => {
   });
   ok(res, { confirmed: true, regulationVersionId: key });
 }));
+
+router.post('/regulations/auto-ingest', upload, route(async (req, res) => {
+  if (!req.file) throw new ValidationError('Chọn một tệp PDF hoặc DOCX quy chế để tải lên.');
+  const savedFiles = [];
+  const firstSaved = await saveSource(req.file);
+  savedFiles.push(firstSaved);
+  let extractedText = '';
+  try {
+    const bytes = await fs.readFile(sourcePath(firstSaved.key));
+    extractedText = await extractSourceText(bytes, firstSaved.mime, { allowOcr: true });
+  } catch (err) {
+    await discardSource(firstSaved.key);
+    throw err;
+  }
+
+  let proposal;
+  try {
+    proposal = await proposeMultiAwardRegulation(extractedText);
+    for (let i = 1; i < proposal.awards.length; i++) {
+      savedFiles.push(await saveSource(req.file));
+    }
+  } catch (err) {
+    await Promise.all(savedFiles.map(s => discardSource(s.key)));
+    throw err;
+  }
+
+  const userId = req.user.userId;
+  const today = new Date().toISOString().slice(0, 10);
+  const stamp = Date.now().toString(36).toUpperCase();
+
+  let awardsCreated;
+  try {
+    awardsCreated = await withTransaction(async ({ client, query: db }) => {
+      const created = [];
+      for (let idx = 0; idx < proposal.awards.length; idx++) {
+        const award = proposal.awards[idx];
+        const fileCopy = savedFiles[idx];
+        const safeCode = `${award.award_code.replace(/[^A-Z0-9_-]/gi, '-').toUpperCase().slice(0, 40)}-${stamp}-${idx + 1}`;
+        const regId = await insertId(
+          client,
+          'regulations',
+          'code,name,description,created_by_user_id,owner_type,owner_user_id',
+          "$1,$2,$3,$4,'PERSONAL',$4",
+          [safeCode, award.award_title.slice(0, 300), award.description || null, userId],
+        );
+        const versionId = await insertId(
+          client,
+          'regulation_versions',
+          "regulation_id,version_label,effective_from,source_title,source_storage_key,source_sha256,applicability_json,aggregation_json,publication_status,created_by_user_id,source_kind,award_group_code,award_title,ai_extracted",
+          "$1,'v1',$2,$3,$4,$5,$6,'{\"operator\":\"AND\"}','DRAFT',$7,'OFFICIAL',$8,$9,1",
+          [regId, today, fileCopy.name.slice(0, 500), fileCopy.key, fileCopy.hash, JSON.stringify(award.applicability || {}), userId, award.award_code.slice(0, 80), award.award_title.slice(0, 300)],
+        );
+        await db(
+          `INSERT app.regulation_source_files(regulation_version_id,owner_user_id,storage_key,original_filename,mime_type,byte_size,sha256,extracted_text,extraction_status,extraction_method)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,'EXTRACTED','AUTO')`,
+          [versionId, userId, fileCopy.key, fileCopy.name, fileCopy.mime, fileCopy.size, fileCopy.hash, extractedText],
+        );
+        for (let cIdx = 0; cIdx < award.criteria.length; cIdx++) {
+          const c = award.criteria[cIdx];
+          await db(
+            `INSERT app.criteria(regulation_version_id,code,title,description,rule_json,source_reference,is_required,is_exclusion,sort_order)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+            [versionId, c.code.slice(0, 80), c.title.slice(0, 300), c.description || null, JSON.stringify(c.rule), c.source_reference.slice(0, 1000), c.is_required ? 1 : 0, c.is_exclusion ? 1 : 0, cIdx + 1],
+          );
+        }
+        await db(
+          `UPDATE app.regulation_versions
+           SET ai_reviewed_at=SYSUTCDATETIME(), ai_reviewed_by_user_id=$2, publication_status='PUBLISHED', published_at=SYSUTCDATETIME(), published_by_user_id=$2
+           WHERE id=$1`,
+          [versionId, userId],
+        );
+        await db(
+          `INSERT app.regulation_adoptions(regulation_id,regulation_version_id,user_id,source_type,adopted_by_user_id)
+           VALUES($1,$2,$3,'OWNED',$3)`,
+          [regId, versionId, userId],
+        );
+        created.push({
+          regulationId: regId,
+          regulationVersionId: versionId,
+          code: safeCode,
+          awardTitle: award.award_title,
+          criteriaCount: award.criteria.length,
+          manualReviewCount: award.manual_review?.length || 0,
+        });
+      }
+      return created;
+    });
+  } catch (err) {
+    await Promise.all(savedFiles.map(s => discardSource(s.key)));
+    throw err;
+  }
+
+  return ok(res, {
+    sourceFilename: firstSaved.name,
+    provider: proposal.provider,
+    model: proposal.model,
+    awardsCreated,
+  }, 201);
+}));
+
 export default router;

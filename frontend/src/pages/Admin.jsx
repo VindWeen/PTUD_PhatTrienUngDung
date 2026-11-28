@@ -137,7 +137,7 @@ function AchievementCatalog() {
       <h2 className="font-bold text-lg mb-1">Danh mục loại thành tích</h2>
       <p className="text-xs text-slate-500 mb-3">Dùng để phân loại thành tích và cấu hình tiêu chí quy chế toàn trường.</p>
       <ErrorMessage error={error} />
-      {notice && <p role="status" className="mb-3 text-sm text-teal-700 dark:text-teal-300">{notice}</p>}
+      {notice && <p role="status" className="mb-3 text-sm text-brand-600 dark:text-blue-300">{notice}</p>}
       <Load state={state}>
         {!(state.data?.achievementTypes || []).length ? (
           <Empty>Chưa có loại thành tích.</Empty>

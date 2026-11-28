@@ -11,7 +11,7 @@ import {
   BookOpen, Plus, Sparkles, ArrowRight, Eye, Layers, RefreshCw, 
   X, Calendar, Building2, AlertCircle, FileText,
   FileDown, UploadCloud, ChevronRight, Check, Code, ShieldCheck,
-  Share2, CheckSquare, Clock
+  Share2, CheckSquare, Clock, LayoutGrid, LayoutList, Archive, ArchiveRestore
 } from 'lucide-react';
 
 const api = (url, method = 'GET', data, options = {}) => request({ 
@@ -70,7 +70,7 @@ function Notice({ error, message }) {
         </p>
       )}
       {message && (
-        <p role="status" className="rounded-xl bg-teal-50 p-3.5 text-teal-900 border border-teal-200 dark:bg-teal-950 dark:text-teal-100 dark:border-teal-900 text-xs font-semibold mb-3">
+        <p role="status" className="rounded-xl bg-blue-50 p-3.5 text-brand-700 border border-blue-200 dark:bg-blue-950 dark:text-blue-100 dark:border-blue-900 text-xs font-semibold mb-3">
           {message}
         </p>
       )}
@@ -128,7 +128,7 @@ function VersionForm({ initial, onSubmit, onCancel, submitLabel = "Tạo bản n
       {children}
       {/* Khu vực 1: Thông tin phiên bản & Căn cứ */}
       <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-        <h4 className="text-xs font-bold text-teal-700 dark:text-teal-400 uppercase tracking-wider">
+        <h4 className="text-xs font-bold text-brand-600 dark:text-blue-400 uppercase tracking-wider">
           1. Thông tin phiên bản & Thẩm quyền
         </h4>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -159,7 +159,7 @@ function VersionForm({ initial, onSubmit, onCancel, submitLabel = "Tạo bản n
 
       {/* Khu vực 2: Đối tượng áp dụng & Quy tắc kết hợp */}
       <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-        <h4 className="text-xs font-bold text-teal-700 dark:text-teal-400 uppercase tracking-wider">
+        <h4 className="text-xs font-bold text-brand-600 dark:text-blue-400 uppercase tracking-wider">
           2. Đối tượng áp dụng
         </h4>
         <div>
@@ -176,11 +176,11 @@ function VersionForm({ initial, onSubmit, onCancel, submitLabel = "Tạo bản n
               const checked = (form.applicability.person_types || []).includes(val);
               return (
                 <label key={val} className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                  checked ? 'bg-teal-50 border-teal-300 text-teal-900 dark:bg-teal-950 dark:border-teal-700 dark:text-teal-200' : 'bg-white border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700'
+                  checked ? 'bg-blue-50 border-blue-300 text-brand-700 dark:bg-blue-950 dark:border-blue-700 dark:text-blue-200' : 'bg-white border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700'
                 }`}>
                   <input 
                     type="checkbox" 
-                    className="rounded text-teal-600"
+                    className="rounded text-brand-600"
                     checked={checked} 
                     onChange={e => {
                       const list = form.applicability.person_types || [];
@@ -210,7 +210,7 @@ function VersionForm({ initial, onSubmit, onCancel, submitLabel = "Tạo bản n
 
       {/* Khu vực 3: Phạm vi điều khoản */}
       <details className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-        <summary className="cursor-pointer text-xs font-bold text-teal-700 dark:text-teal-400 uppercase tracking-wider">
+        <summary className="cursor-pointer text-xs font-bold text-brand-600 dark:text-blue-400 uppercase tracking-wider">
           3. Ghi chú điều khoản (Không bắt buộc)
         </summary>
         <div className="mt-3 space-y-3">
@@ -331,7 +331,7 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
   if (!version) {
     return (
       <div className="p-12 text-center flex flex-col items-center justify-center">
-        <div className="w-8 h-8 border-3 border-teal-600 border-t-transparent rounded-full animate-spin mb-2"></div>
+        <div className="w-8 h-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin mb-2"></div>
         <p className="text-xs font-semibold text-slate-500">Đang nạp chi tiết phiên bản quy chế...</p>
       </div>
     );
@@ -443,7 +443,7 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
       {/* Thông tin nguồn & Tệp đính kèm */}
       <div className={panel + " space-y-3"}>
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-          <FileText size={14} className="text-teal-600" />
+          <FileText size={14} className="text-brand-600" />
           <span>Văn bản nguồn & Tài liệu căn cứ</span>
         </h4>
         <div className="grid gap-2 sm:grid-cols-2 text-xs">
@@ -468,8 +468,8 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
         </div>}
         {source ? (
           <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 mt-2">
-            <button type="button" disabled={preview?.loading} className="min-h-11 min-w-0 text-left text-sm font-semibold text-teal-800 underline dark:text-teal-300 flex items-center gap-2" onClick={openPreview}>
-              <FileText size={15} className="text-teal-600 shrink-0" />
+            <button type="button" disabled={preview?.loading} className="min-h-11 min-w-0 text-left text-sm font-semibold text-brand-700 underline dark:text-blue-300 flex items-center gap-2" onClick={openPreview}>
+              <FileText size={15} className="text-brand-600 shrink-0" />
               <span className="break-all">{source.originalFilename} ({(source.byteSize / 1024 / 1024).toFixed(2)} MB)</span>
             </button>
             <button type="button" className="soft-btn-secondary text-xs py-1 px-3 inline-flex items-center gap-1" onClick={() => action(download)}>
@@ -610,7 +610,7 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
                       <p className="vault-meta">{c.is_exclusion ? 'Loại trừ' : c.is_required ? 'Bắt buộc' : 'Tùy chọn'}</p>
                     </div>
                     {c.description && <p className="text-sm">{c.description}</p>}
-                    <div className="rounded-lg bg-teal-50 p-3 text-sm text-teal-900 dark:bg-teal-950/30 dark:text-teal-200">
+                    <div className="rounded-lg bg-blue-50 p-3 text-sm text-brand-700 dark:bg-blue-950/30 dark:text-blue-200">
                       <RegulationRuleDescription rule={c.rule} catalog={catalog} coverageStatus={c.coverage_status} />
                     </div>
                     {c.provenance?.source_quote && <details className="text-sm">
@@ -636,6 +636,7 @@ export default function RegulationLibrary() {
   const { hasRole } = useAuth();
   const [docs, setDocs] = useState([]);
   const [contexts, setContexts] = useState([]);
+  const [rawContexts, setRawContexts] = useState([]);
   const [shares, setShares] = useState([]);
   const [orgs, setOrgs] = useState([]);
   const [profile, setProfile] = useState({});
@@ -651,6 +652,7 @@ export default function RegulationLibrary() {
   const [unitSearch, setUnitSearch] = useState('');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [viewMode, setViewMode] = useState('table');
   
   // Selected inspection document
   const { regulationId: selected } = useParams();
@@ -664,6 +666,8 @@ export default function RegulationLibrary() {
   }
   function closeInspector() { navigate('/regulations'); }
   const [creatingDoc, setCreatingDoc] = useState(false);
+  const [regIngest, setRegIngest] = useState({ running: false, processed: 0, total: 0, awards: [], failures: [] });
+  const [regDragging, setRegDragging] = useState(false);
   const [creatingVersion, setCreatingVersion] = useState(false);
   const [newDoc, setNewDoc] = useState({ code: '', name: '', owner_organization_id: '' });
   const [adoptOrg, setAdoptOrg] = useState('');
@@ -680,6 +684,7 @@ export default function RegulationLibrary() {
       api('/achievements/catalogs')
     ]);
     setDocs(items(d));
+    setRawContexts(items(c));
     setContexts(deduplicateAssessmentContexts(items(c)).map(([, ctx]) => ctx));
     setShares(items(s));
     setOrgs(items(o));
@@ -743,28 +748,29 @@ export default function RegulationLibrary() {
   }
   const schoolIds = new Set(orgs.filter(org => org.organization_type === 'UNIVERSITY' && relevantOrganizations.has(Number(org.id))).map(org => Number(org.id)));
   const unitOrganizations = orgs.filter(org => org.organization_type !== 'UNIVERSITY' && (hasRole('SYSTEM_ADMIN') || relevantOrganizations.has(Number(org.id))));
-  const schoolDocs = docs.filter(doc => doc.owner_type === 'ORGANIZATION' && (hasRole('SYSTEM_ADMIN') || schoolIds.has(Number(doc.owner_organization_id))) && orgs.some(org => Number(org.id) === Number(doc.owner_organization_id) && org.organization_type === 'UNIVERSITY'));
-  const unitDocs = docs.filter(doc => doc.owner_type === 'ORGANIZATION' && unitOrganizations.some(org => Number(org.id) === Number(doc.owner_organization_id)));
-  const personalDocs = docs.filter(doc => doc.owner_type === 'PERSONAL' && (doc.can_manage || doc.can_publish));
+  const schoolDocs = docs.filter(doc => !doc.archived_at && doc.owner_type === 'ORGANIZATION' && (hasRole('SYSTEM_ADMIN') || schoolIds.has(Number(doc.owner_organization_id))) && orgs.some(org => Number(org.id) === Number(doc.owner_organization_id) && org.organization_type === 'UNIVERSITY'));
+  const unitDocs = docs.filter(doc => !doc.archived_at && doc.owner_type === 'ORGANIZATION' && unitOrganizations.some(org => Number(org.id) === Number(doc.owner_organization_id)));
+  const personalDocs = docs.filter(doc => !doc.archived_at && doc.owner_type === 'PERSONAL' && (doc.can_manage || doc.can_publish));
+  const archivedDocs = docs.filter(doc => Boolean(doc.archived_at) && (doc.can_manage || doc.can_publish));
   const unitCount = org => unitDocs.filter(doc => Number(doc.owner_organization_id) === Number(org.id)).length;
 
-  const manageable = (tab === 'school' ? schoolDocs : tab === 'unit' ? unitDocs : personalDocs)
+  const manageable = (tab === 'school' ? schoolDocs : tab === 'unit' ? unitDocs : tab === 'archived' ? archivedDocs : personalDocs)
     .filter(doc => tab !== 'unit' || !unitFilter || Number(doc.owner_organization_id) === Number(unitFilter));
 
-  const publicDocs = docs.filter(d => d.is_public && d.versions?.some(v => v.publication_status === 'PUBLISHED'));
-  const internalDocs = docs.filter(d => !d.is_public && d.owner_type === 'ORGANIZATION' && d.versions?.some(v => v.publication_status === 'PUBLISHED'));
+  const publicDocs = docs.filter(d => !d.archived_at && d.is_public && d.versions?.some(v => v.publication_status === 'PUBLISHED'));
+  const internalDocs = docs.filter(d => !d.archived_at && !d.is_public && d.owner_type === 'ORGANIZATION' && d.versions?.some(v => v.publication_status === 'PUBLISHED'));
   const discoverableDocs = tab === 'internal' ? internalDocs : publicDocs;
   const categoryLabels = { nckh: 'Nghiên cứu', teaching: 'Giảng dạy', award: 'Thi đua', other: 'Khác' };
   const activeContexts = [...new Map([
     ...contexts,
-    ...docs.filter(doc => doc.owner_type === 'ORGANIZATION' && relevantOrganizations.has(Number(doc.owner_organization_id)) && (doc.can_manage || doc.can_publish || doc.can_share))
+    ...docs.filter(doc => !doc.archived_at && doc.owner_type === 'ORGANIZATION' && relevantOrganizations.has(Number(doc.owner_organization_id)) && (doc.can_manage || doc.can_publish || doc.can_share))
       .flatMap(doc => (doc.versions || []).filter(version => version.publication_status === 'PUBLISHED' && date(version.effective_from) <= new Date().toISOString().slice(0,10) && (!version.effective_to || date(version.effective_to) >= new Date().toISOString().slice(0,10)))
       .map(version => ({...version,regulation_id:doc.id,regulation_version_id:version.id,name:doc.name,code:doc.code,organization_id:doc.owner_organization_id,context_type:'ORGANIZATION'}))),
   ].map(context => [context.regulation_version_id, context])).values()];
   const selectedDoc = docs.find(d => Number(d.id) === Number(selected));
   const selectedVersion = selectedDoc?.versions?.find(v => String(v.id) === params.get('version')) || selectedDoc?.versions?.[0];
   const version = selectedVersion ? String(selectedVersion.id) : '';
-  const personalApplied = contexts.some(c => ['PERSONAL', 'OWNER'].includes(c.context_type) && String(c.regulation_version_id) === version);
+  const personalApplied = rawContexts.some(c => ['PERSONAL', 'OWNER'].includes(c.context_type) && String(c.regulation_version_id) === version);
   const acceptedPersonalShare = shares.some(share => share.status === 'ACCEPTED' && !share.recipient_organization_id
     && share.can_respond && String(share.regulation_version_id) === version);
   const adoptionOrganizations = selectedDoc && selectedVersion?.publication_status === 'PUBLISHED'
@@ -808,23 +814,46 @@ export default function RegulationLibrary() {
     return categorize(d) === categoryFilter;
   };
 
+  async function handleAutoIngestFiles(fileList) {
+    const files = Array.from(fileList || []).slice(0, 10);
+    if (!files.length || regIngest.running) return;
+    setError(null);
+    setMessage('');
+    setRegIngest({ running: true, processed: 0, total: files.length, awards: [], failures: [] });
+    const awards = [];
+    const failures = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await api('/regulations/auto-ingest', 'POST', fd, { timeout: 180000 });
+        awards.push(...(res.awardsCreated || []).map(a => ({ ...a, sourceFilename: res.sourceFilename || file.name })));
+      } catch (err) {
+        failures.push({ name: file.name, message: err?.message || 'Không thể tách quy chế.' });
+      }
+      setRegIngest({ running: i + 1 < files.length, processed: i + 1, total: files.length, awards: [...awards], failures: [...failures] });
+    }
+    if (awards.length) await reload();
+  }
+
   const pageActions = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Link 
         to="/me/ai-forecast" 
         className="soft-btn-secondary inline-flex items-center gap-1.5 text-xs font-bold"
       >
-        <Sparkles size={14} className="text-teal-600" />
+        <Sparkles size={14} className="text-[#d99b00]" />
         <span>Đối chiếu quy chế</span>
       </Link>
       <button 
         type="button" 
         className={button} 
         disabled={busy > 0} 
-        onClick={() => setCreatingDoc(true)}
+        onClick={() => { setRegIngest({ running: false, processed: 0, total: 0, awards: [], failures: [] }); setCreatingDoc(true); }}
       >
         <Plus size={16} />
-        <span>Tạo quy chế</span>
+        <span>Thêm quy chế</span>
       </button>
     </div>
   );
@@ -854,6 +883,7 @@ export default function RegulationLibrary() {
                 ['school', 'Trường (' + schoolDocs.length + ')'],
                 ['unit', 'Khoa (' + unitDocs.length + ')'],
                 ['personal', 'Cá nhân (' + personalDocs.length + ')'],
+                ['archived', 'Đã lưu trữ (' + archivedDocs.length + ')'],
               ]} />
           </div>
 
@@ -872,28 +902,58 @@ export default function RegulationLibrary() {
                 </Field>
               </div>
 
-              {/* Chips phân loại danh mục dành cho Giảng viên & Nhà trường */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {[
-                  ['all', 'Tất cả quy chế'],
-                  ['nckh', 'Nghiên cứu'],
-                  ['teaching', 'Giảng dạy'],
-                  ['award', 'Thi đua'],
-                  ['other', 'Khác']
-                ].map(([catId, catLabel]) => (
+              {/* Chips phân loại danh mục + nút chuyển đổi Bảng / Lưới */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    ['all', 'Tất cả quy chế'],
+                    ['nckh', 'Nghiên cứu'],
+                    ['teaching', 'Giảng dạy'],
+                    ['award', 'Thi đua'],
+                    ['other', 'Khác']
+                  ].map(([catId, catLabel]) => (
+                    <button
+                      key={catId}
+                      type="button"
+                      onClick={() => setCategoryFilter(catId)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                        categoryFilter === catId
+                          ? 'bg-brand-600 text-white shadow-sm'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {catLabel}
+                    </button>
+                  ))}
+                </div>
+                <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-0.5 shrink-0" role="group" aria-label="Chế độ hiển thị">
                   <button
-                    key={catId}
                     type="button"
-                    onClick={() => setCategoryFilter(catId)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                      categoryFilter === catId
-                        ? 'bg-teal-600 text-white shadow-sm'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                    onClick={() => setViewMode('table')}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      viewMode === 'table'
+                        ? 'bg-brand-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
                     }`}
+                    title="Hiển thị dạng bảng"
                   >
-                    {catLabel}
+                    <LayoutList size={14} />
+                    <span>Bảng</span>
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grid')}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      viewMode === 'grid'
+                        ? 'bg-brand-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                    }`}
+                    title="Hiển thị dạng lưới"
+                  >
+                    <LayoutGrid size={14} />
+                    <span>Lưới</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -913,7 +973,7 @@ export default function RegulationLibrary() {
           </div>}
           {loading ? (
             <div className="p-12 text-center flex flex-col items-center justify-center">
-              <div className="w-8 h-8 border-3 border-teal-600 border-t-transparent rounded-full animate-spin mb-2"></div>
+              <div className="w-8 h-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin mb-2"></div>
               <p className="text-xs font-semibold text-slate-500">Đang tải kho quy chế…</p>
             </div>
           ) : (
@@ -924,19 +984,96 @@ export default function RegulationLibrary() {
                   <p className="p-8 text-center text-xs text-slate-500">
                     Chưa có quy chế nào phù hợp với bộ lọc. Bạn có thể mở tab Trường, Khoa hoặc Cá nhân để chọn quy chế.
                   </p>
+                ) : viewMode === 'table' ? (
+                  <div className="vault-table-wrap mt-2">
+                    <table className="vault-table">
+                      <caption className="sr-only">Quy chế đang áp dụng</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" className="text-center">Tên quy chế</th>
+                          <th scope="col" className="text-center">Nhóm</th>
+                          <th scope="col" className="text-center">Tổ chức</th>
+                          <th scope="col" className="text-center">Hiệu lực</th>
+                          <th scope="col" className="text-center">Tiêu chí</th>
+                          <th scope="col" className="text-center">Trạng thái</th>
+                          <th scope="col" className="text-center">Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeContexts.filter(matches).filter(matchesCategory).map((c, i) => {
+                          const criterionCount = docs.find(doc => String(doc.id) === String(c.regulation_id))?.versions?.find(version => String(version.id) === String(c.regulation_version_id))?.criterion_count;
+                          const expired = c.effective_to && date(c.effective_to) < new Date().toISOString().slice(0, 10);
+                          return (
+                            <tr key={`${c.adoption_id}-${c.regulation_version_id}-${c.member_organization_id}-${i}`} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                              <td>
+                                <button
+                                  type="button"
+                                  className="text-left text-sm font-semibold leading-snug text-[#154696] hover:underline dark:text-blue-300 block"
+                                  onClick={() => openInspector(c.regulation_id, c.regulation_version_id)}
+                                >
+                                  {c.name}
+                                </button>
+                                <div className="vault-meta mt-1 flex flex-wrap items-center gap-1.5">
+                                  <span className="vault-regulation-code">{c.code}</span>
+                                  {c.ai_extracted && <span className="ai-origin-badge"><Sparkles size={11} /> AI trích xuất</span>}
+                                </div>
+                              </td>
+                              <td className="text-center">
+                                <span className="inline-block whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                  {c.context_type === 'ORGANIZATION' ? categoryLabels[categorize(c)] : 'Cá nhân'}
+                                </span>
+                              </td>
+                              <td className="vault-meta text-center">
+                                {c.context_type === 'ORGANIZATION' ? name(c.organization_id) : 'Quy chế cá nhân'}
+                              </td>
+                              <td className="vault-meta text-center whitespace-nowrap">
+                                {formatDate(c.effective_from)} {c.effective_to ? `– ${formatDate(c.effective_to)}` : '(không giới hạn)'}
+                              </td>
+                              <td className="vault-meta text-center whitespace-nowrap">
+                                {criterionCount != null ? `${criterionCount} tiêu chí` : '—'}
+                              </td>
+                              <td className="text-center whitespace-nowrap">
+                                <span className={`vault-status ${expired ? 'is-muted' : 'is-positive'}`}>
+                                  {expired ? 'Hết hiệu lực' : 'Đang áp dụng'}
+                                </span>
+                              </td>
+                              <td className="text-center">
+                                <button
+                                  type="button"
+                                  title="Xem chi tiết quy chế"
+                                  aria-label={'Xem chi tiết ' + c.name}
+                                  className={secondary + ' !px-3'}
+                                  onClick={() => openInspector(c.regulation_id, c.regulation_version_id)}
+                                >
+                                  <Eye size={15} />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 ) : (
                   <div className="regulation-card-grid">
                     {activeContexts.filter(matches).filter(matchesCategory).map((c, i) => {
                       const criterionCount = docs.find(doc => String(doc.id) === String(c.regulation_id))?.versions?.find(version => String(version.id) === String(c.regulation_version_id))?.criterion_count;
                       const expired = c.effective_to && date(c.effective_to) < new Date().toISOString().slice(0, 10);
                       return (
-                        <article 
-                          key={`${c.adoption_id}-${c.regulation_version_id}-${c.member_organization_id}-${i}`} 
-                          className="vault-regulation-card"
+                        <article
+                          key={`${c.adoption_id}-${c.regulation_version_id}-${c.member_organization_id}-${i}`}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => openInspector(c.regulation_id, c.regulation_version_id)}
+                          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openInspector(c.regulation_id, c.regulation_version_id); } }}
+                          className="vault-regulation-card cursor-pointer transition-all hover:-translate-y-0.5 hover:border-[#154696] hover:shadow-md dark:hover:border-blue-400"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="vault-regulation-code">{c.code}</span>
-                            <span className="vault-meta">{c.context_type === 'ORGANIZATION' ? categoryLabels[categorize(c)] : 'Cá nhân'}</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="vault-regulation-code">{c.code}</span>
+                              <span className="vault-meta">{c.context_type === 'ORGANIZATION' ? categoryLabels[categorize(c)] : 'Cá nhân'}</span>
+                              {criterionCount != null && <span className="vault-meta">· {criterionCount} tiêu chí</span>}
+                            </div>
                             <span className={`vault-status ${expired ? 'is-muted' : 'is-positive'}`}>
                               {expired ? 'Hết hiệu lực' : 'Đang áp dụng'}
                             </span>
@@ -956,12 +1093,13 @@ export default function RegulationLibrary() {
                           </div>
 
                           {c.update_available && (
-                            <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+                            <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2" onClick={e => e.stopPropagation()}>
                               <span>Có phiên bản mới: <strong>{c.latest_version_label}</strong></span>
-                              <button 
+                              <button
                                 type="button"
                                 className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500 text-white hover:bg-amber-600 transition-colors shrink-0"
-                                onClick={async () => {
+                                onClick={async (e) => {
+                                  e.stopPropagation();
                                   const preview = {
                                     title: 'Cập nhật phiên bản',
                                     detail: c.name + ' · ' + c.version_label + ' → ' + c.latest_version_label,
@@ -998,18 +1136,6 @@ export default function RegulationLibrary() {
                               </button>
                             </div>
                           )}
-
-                          <div className="vault-card-actions regulation-card-footer">
-                            {criterionCount != null && <span className="vault-meta">{criterionCount} tiêu chí</span>}
-                            <button 
-                              type="button"
-                              className="regulation-detail-link"
-                              onClick={() => openInspector(c.regulation_id, c.regulation_version_id)}
-                            >
-                              <Eye size={14} />
-                              <span>Chi tiết →</span>
-                            </button>
-                          </div>
                         </article>
                       );
                     })}
@@ -1018,33 +1144,103 @@ export default function RegulationLibrary() {
               )}
 
               {/* TAB 2: TÔI QUẢN LÝ */}
-              {['school','unit','personal'].includes(tab) && (
+              {['school','unit','personal','archived'].includes(tab) && (
                 !manageable.filter(matches).filter(matchesCategory).length ? (
                   <p className="p-8 text-center text-xs text-slate-500">Không tìm thấy quy chế phù hợp trong danh mục quản lý của bạn. Hãy chọn danh mục khác hoặc nhấn “Tạo quy chế”.</p>
+                ) : viewMode === 'table' ? (
+                  <div className="vault-table-wrap mt-2">
+                    <table className="vault-table">
+                      <caption className="sr-only">Danh sách quy chế</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" className="text-center">Tên quy chế</th>
+                          <th scope="col" className="text-center">Nhóm</th>
+                          <th scope="col" className="text-center">Chủ sở hữu</th>
+                          <th scope="col" className="text-center">Phiên bản</th>
+                          <th scope="col" className="text-center">Tiêu chí</th>
+                          <th scope="col" className="text-center">Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {manageable.filter(matches).filter(matchesCategory).map(d => {
+                          const latestVer = d.versions?.[0];
+                          return (
+                            <tr key={d.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                              <td>
+                                <button
+                                  type="button"
+                                  className="text-left text-sm font-semibold leading-snug text-[#154696] hover:underline dark:text-blue-300 block"
+                                  onClick={() => openInspector(d.id, latestVer?.id)}
+                                >
+                                  {d.name}
+                                </button>
+                                <div className="vault-meta mt-1 flex flex-wrap items-center gap-1.5">
+                                  <span className="vault-regulation-code">{d.code}</span>
+                                  {latestVer?.ai_extracted && <span className="ai-origin-badge"><Sparkles size={11} /> AI trích xuất</span>}
+                                </div>
+                              </td>
+                              <td className="text-center">
+                                <span className="inline-block whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                  {categoryLabels[categorize(d)]}
+                                </span>
+                              </td>
+                              <td className="vault-meta text-center">
+                                {d.owner_type === 'PERSONAL' ? 'Cá nhân tôi' : name(d.owner_organization_id)}
+                              </td>
+                              <td className="vault-meta text-center whitespace-nowrap">
+                                {d.versions?.length || 0} phiên bản
+                              </td>
+                              <td className="vault-meta text-center whitespace-nowrap">
+                                {latestVer?.criterion_count ?? 0} tiêu chí
+                              </td>
+                              <td className="text-center">
+                                <button
+                                  type="button"
+                                  title="Xem chi tiết quy chế"
+                                  aria-label={'Xem chi tiết ' + d.name}
+                                  className={secondary + ' !px-3'}
+                                  onClick={() => openInspector(d.id, latestVer?.id)}
+                                >
+                                  <Eye size={15} />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 ) : (
                   <div className="regulation-card-grid">
-                    {manageable.filter(matches).filter(matchesCategory).map(d => (
-                      <article key={d.id} className="vault-regulation-card">
-                        <div className="flex justify-between items-center gap-2">
-                          <span className="vault-regulation-code">{d.code}</span>
-                          <span className="text-xs text-slate-400 font-semibold">{d.versions?.length || 0} phiên bản</span>
-                        </div>
-                        <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">{d.name}</h3>
-                        <p className="text-xs text-slate-500">
-                          Chủ sở hữu: <strong>{d.owner_type === 'PERSONAL' ? 'Cá nhân tôi' : name(d.owner_organization_id)}</strong>
-                        </p>
-                        <div className="vault-card-actions">
-                          <button 
-                            type="button"
-                            className="soft-btn-primary w-full text-xs font-bold inline-flex items-center justify-center gap-1.5" 
-                            onClick={() => openInspector(d.id, d.versions?.[0]?.id)}
-                          >
-                            <Layers size={14} />
-                            <span>Xem chi tiết</span>
-                          </button>
-                        </div>
-                      </article>
-                    ))}
+                    {manageable.filter(matches).filter(matchesCategory).map(d => {
+                      const latestVer = d.versions?.[0];
+                      return (
+                        <article
+                          key={d.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => openInspector(d.id, latestVer?.id)}
+                          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openInspector(d.id, latestVer?.id); } }}
+                          className="vault-regulation-card cursor-pointer transition-all hover:-translate-y-0.5 hover:border-[#154696] hover:shadow-md dark:hover:border-blue-400"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="vault-regulation-code">{d.code}</span>
+                              <span className="vault-meta">{categoryLabels[categorize(d)]}</span>
+                              <span className="vault-meta">· {latestVer?.criterion_count ?? 0} tiêu chí</span>
+                            </div>
+                            <span className="text-xs text-slate-400 font-semibold">{d.versions?.length || 0} phiên bản</span>
+                          </div>
+                          <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">{d.name}</h3>
+                          <div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
+                            <p className="flex items-center gap-1.5">
+                              <Building2 size={13} className="text-slate-400" />
+                              <span>Chủ sở hữu: <strong>{d.owner_type === 'PERSONAL' ? 'Cá nhân tôi' : name(d.owner_organization_id)}</strong></span>
+                            </p>
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 )
               )}
@@ -1068,7 +1264,7 @@ export default function RegulationLibrary() {
                               <button 
                                 key={v.id} 
                                 type="button" 
-                                className="px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-50 text-teal-800 hover:bg-teal-100 dark:bg-teal-950 dark:text-teal-200"
+                                className="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-brand-700 hover:bg-blue-100 dark:bg-blue-950 dark:text-blue-200"
                                 onClick={() => openInspector(d.id, v.id)}
                               >
                                 Xem {v.version_label}
@@ -1133,27 +1329,80 @@ export default function RegulationLibrary() {
         {selected && loading && <p role="status">Đang tải quy chế…</p>}
         {selected && !loading && !selectedDoc && <Link className={secondary} to="/regulations">Về Kho quy chế</Link>}
         {selectedDoc && <div className="space-y-4">
-          <Link className="min-h-11 inline-flex items-center text-teal-800 underline dark:text-teal-300" to="/regulations">← Quay lại Kho quy chế</Link>
+          <Link className="min-h-11 inline-flex items-center text-brand-700 underline dark:text-blue-300" to="/regulations">← Quay lại Kho quy chế</Link>
           <header className="vault-page-header">
             <div><h1>{selectedDoc.name}</h1><p className="vault-meta">{selectedDoc.code} · Chủ sở hữu: {selectedDoc.owner_type === 'PERSONAL' ? 'Cá nhân' : name(selectedDoc.owner_organization_id)}</p></div>
             <div className="vault-page-actions">
-              {canApplyPersonal && <button type="button" aria-pressed={personalApplied} className={personalApplied ? 'soft-btn-secondary regulation-applied' : secondary}
+              {canApplyPersonal && !selectedDoc.archived_at && <button type="button" aria-pressed={personalApplied}
+                title={personalApplied ? 'Bấm để bỏ áp dụng cho hồ sơ cá nhân' : 'Áp dụng quy chế này cho hồ sơ cá nhân của bạn'}
+                className={personalApplied
+                  ? 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 transition-colors shrink-0'
+                  : button}
                 disabled={Boolean(busy)} onClick={() => action(async () => {
                   await api('/regulations/versions/' + version + '/adopt', personalApplied ? 'DELETE' : 'POST', personalApplied ? undefined : {});
                   await reload();
                 }, personalApplied ? 'Đã bỏ áp dụng cho hồ sơ cá nhân.' : 'Đã áp dụng cho hồ sơ cá nhân.')}>
-                {personalApplied && <Check size={16} aria-hidden="true" />}
-                {personalApplied ? 'Đang áp dụng cho tôi' : 'Áp dụng cho hồ sơ cá nhân'}
+                {personalApplied ? <Check size={16} aria-hidden="true" /> : <CheckSquare size={16} aria-hidden="true" />}
+                <span>{personalApplied ? 'Đang áp dụng cho tôi' : 'Áp dụng cho hồ sơ cá nhân'}</span>
               </button>}
-              {(selectedDoc.can_share || adoptionOrganizations.length > 0) &&
+              {(selectedDoc.can_share || adoptionOrganizations.length > 0) && !selectedDoc.archived_at &&
                 <button type="button" className={secondary} onClick={() => setSharingOpen(true)}><Share2 size={16} /> Chia sẻ & Phạm vi</button>}
+              {selectedDoc.can_manage && selectedDoc.versions?.some(v => v.publication_status === 'PUBLISHED') && (
+                selectedDoc.archived_at ? (
+                  <button
+                    type="button"
+                    className={button}
+                    disabled={Boolean(busy)}
+                    onClick={() => action(async () => {
+                      await api('/regulations/documents/' + selectedDoc.id + '/archive', 'PATCH', { archived: false });
+                      await reload();
+                    }, 'Đã khôi phục quy chế.')}
+                  >
+                    <ArchiveRestore size={16} aria-hidden="true" /> Khôi phục quy chế
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={secondary}
+                    disabled={Boolean(busy)}
+                    onClick={() => {
+                      setError(null);
+                      setConfirmation({
+                        title: 'Lưu trữ / Ẩn quy chế',
+                        detail: selectedDoc.name,
+                        impact: 'Quy chế sẽ được chuyển sang mục Đã lưu trữ, ẩn khỏi danh sách đang dùng và Đối chiếu quy chế. Lịch sử đối chiếu cũ vẫn được giữ nguyên và bạn có thể khôi phục bất kỳ lúc nào.',
+                        run: () => action(async () => {
+                          await api('/regulations/documents/' + selectedDoc.id + '/archive', 'PATCH', { archived: true });
+                          await reload();
+                          closeInspector();
+                        }, 'Đã lưu trữ (ẩn) quy chế.'),
+                      });
+                    }}
+                  >
+                    <Archive size={16} aria-hidden="true" /> Lưu trữ / Ẩn
+                  </button>
+                )
+              )}
             </div>
           </header>
+          {selectedDoc.archived_at && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              Quy chế này đang được lưu trữ (ẩn khỏi danh sách đang dùng và Đối chiếu quy chế). Lịch sử đối chiếu cũ vẫn được giữ nguyên.
+            </div>
+          )}
               {/* Chọn phiên bản & Nút tạo bản nháp */}
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-end justify-between gap-3">
-                <div className="flex-1 min-w-[220px]">
-                  <Field label="Chọn phiên bản quy chế">
-                    <select className={input} value={version} onChange={e => setVersion(e.target.value)}>
+              <div className="px-4 py-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+                    <label htmlFor="regulation-version-select" className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 shrink-0">
+                      Phiên bản
+                    </label>
+                    <select
+                      id="regulation-version-select"
+                      className="min-h-10 flex-1 max-w-md rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-2xs hover:border-[#154696] focus:border-[#154696] focus:outline-none cursor-pointer dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 transition-colors"
+                      value={version}
+                      onChange={e => setVersion(e.target.value)}
+                    >
                       <option value="">Chọn phiên bản...</option>
                       {(selectedDoc.versions || []).map(v => (
                         <option key={v.id} value={v.id}>
@@ -1161,18 +1410,22 @@ export default function RegulationLibrary() {
                         </option>
                       ))}
                     </select>
-                  </Field>
-                  <p className="vault-meta mt-1">Đổi phiên bản được xem. Phiên bản đang áp dụng chỉ thay đổi khi bạn chọn áp dụng.</p>
-                </div>
+                  </div>
 
-                {selectedDoc.can_manage && (
-                  <button 
-                    type="button" 
-                    className="soft-btn-primary text-xs font-bold inline-flex items-center gap-1.5"
-                    onClick={() => setCreatingVersion(true)}
-                  >
-                    <Plus size={15} /> Tạo phiên bản nháp mới
-                  </button>
+                  {selectedDoc.can_manage && (
+                    <button
+                      type="button"
+                      className="soft-btn-primary !min-h-10 text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                      onClick={() => setCreatingVersion(true)}
+                    >
+                      <Plus size={15} /> Tạo phiên bản nháp mới
+                    </button>
+                  )}
+                </div>
+                {(selectedDoc.versions?.length || 0) > 1 && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Đổi phiên bản được xem. Phiên bản đang áp dụng chỉ thay đổi khi bạn chọn áp dụng.
+                  </p>
                 )}
               </div>
 
@@ -1318,15 +1571,74 @@ export default function RegulationLibrary() {
           )}
         </VaultModal>
 
-        {/* MODAL: TẠO QUY CHẾ MỚI */}
+        {/* DRAWER: THÊM QUY CHẾ MỚI (AI KÉO THẢ + TÙY CHỌN THỦ CÔNG) */}
         <VaultModal
+          drawer
           open={creatingDoc}
-          onClose={() => { if (!busy) setCreatingDoc(false); }}
-          title="Tạo quy chế và bản nháp đầu tiên"
-          maxWidth="max-w-4xl"
+          onClose={() => { if (!busy && !regIngest.running) setCreatingDoc(false); }}
+          title="Thêm quy chế mới"
         >
-          {creatingDoc && <VersionForm initial={{ version_label: 'v1.0' }} submitLabel="Tiếp tục thiết lập tiêu chí"
-            onCancel={() => setCreatingDoc(false)} onSubmit={first_version => action(async () => {
+          {creatingDoc && <div className="space-y-4">
+            <section className="achievement-section">
+              <h3 className="font-semibold">Nhập nhanh từ tệp quy chế (AI tự tách danh hiệu)</h3>
+              <label
+                className={'achievement-drop is-prominent transition-colors ' + (regDragging ? '!border-[#154696] !bg-[#d4e2f7]/60' : '')}
+                aria-disabled={regIngest.running}
+                onDragOver={e => { e.preventDefault(); if (!regIngest.running) setRegDragging(true); }}
+                onDragEnter={e => { e.preventDefault(); if (!regIngest.running) setRegDragging(true); }}
+                onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setRegDragging(false); }}
+                onDrop={e => {
+                  e.preventDefault();
+                  setRegDragging(false);
+                  if (!regIngest.running && e.dataTransfer?.files?.length) handleAutoIngestFiles(e.dataTransfer.files);
+                }}
+              >
+                <input type="file" multiple className="sr-only" accept=".pdf,.docx" disabled={regIngest.running}
+                  onChange={e => { if (e.target.files?.length) handleAutoIngestFiles(e.target.files); e.target.value = ''; }} />
+                <Sparkles size={18} aria-hidden="true" />
+                <span>
+                  <strong>{regIngest.running ? 'AI đang đọc & tách danh hiệu...' : 'Kéo thả hoặc chọn 1 hay nhiều tệp quy chế'}</strong>
+                  <span className="vault-meta block">PDF, DOCX · Tối đa 10 tệp (20 MB/tệp) · Tự tách danh hiệu &amp; công bố sẵn sàng khám</span>
+                </span>
+              </label>
+
+              {regIngest.total > 0 && (
+                <div className="mt-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/70 p-3 space-y-2 text-xs">
+                  <div className="flex items-center justify-between font-semibold">
+                    <span>{regIngest.running ? 'Đang xử lý...' : 'Hoàn tất:'} {regIngest.processed}/{regIngest.total} tệp</span>
+                    <span className="text-[#154696] dark:text-blue-300">+{regIngest.awards.length} danh hiệu</span>
+                  </div>
+                  {regIngest.awards.length > 0 && (
+                    <ul className="space-y-1">
+                      {regIngest.awards.map(a => (
+                        <li key={a.regulationVersionId} className="flex items-center justify-between gap-2">
+                          <span className="truncate">• {a.awardTitle} ({a.criteriaCount} tiêu chí)</span>
+                          <span className="ai-origin-badge shrink-0">AI trích xuất</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {regIngest.failures.length > 0 && (
+                    <ul className="space-y-1 text-rose-700 dark:text-rose-300">
+                      {regIngest.failures.map((f, idx) => <li key={idx}>• <strong>{f.name}</strong>: {f.message}</li>)}
+                    </ul>
+                  )}
+                  {!regIngest.running && regIngest.awards.length > 0 && (
+                    <div className="pt-1 flex justify-end">
+                      <Link to="/me/ai-forecast" className={button + ' text-xs'}>Đi tới Đối chiếu quy chế</Link>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+
+            <details className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+              <summary className="cursor-pointer text-xs font-bold uppercase tracking-wider text-[#154696] dark:text-blue-300">
+                Hoặc tự tạo quy chế thủ công
+              </summary>
+              <div className="mt-3">
+                <VersionForm initial={{ version_label: 'v1.0' }} submitLabel="Tiếp tục thiết lập tiêu chí"
+                  onCancel={() => setCreatingDoc(false)} onSubmit={first_version => action(async () => {
               const document = await api('/regulations/documents', 'POST', {
                 code: newDoc.code, name: newDoc.name, first_version,
                 ...(newDoc.owner_organization_id ? { owner_organization_id: Number(newDoc.owner_organization_id) } : {}),
@@ -1335,7 +1647,7 @@ export default function RegulationLibrary() {
               setCreatingDoc(false);
               openInspector(document.id, document.versions[0].id);
             }, 'Đã tạo quy chế và bản nháp đầu tiên.')}>
-            <div className="rounded-lg border border-teal-200 bg-teal-50/70 p-3 text-sm text-teal-900 dark:border-teal-800 dark:bg-teal-950/30 dark:text-teal-200">
+            <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-sm text-brand-700 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-200">
               <strong>Quy trình 3 bước dễ dùng:</strong> (1) Điền tên quy chế &amp; phạm vi áp dụng → (2) Tải file PDF/DOCX nghị định, thông tư lên để AI tự tách tiêu chí → (3) Kiểm tra lại bằng tiếng Việt và bấm Công bố.
             </div>
             <Notice error={error} />
@@ -1357,7 +1669,10 @@ export default function RegulationLibrary() {
                 ))}
               </select>
             </Field>
-          </VersionForm>}
+          </VersionForm>
+              </div>
+            </details>
+          </div>}
         </VaultModal>
       </fieldset>
       <VaultModal open={Boolean(confirmation)} title={confirmation?.title || 'Xác nhận'} maxWidth="max-w-lg"
@@ -1385,6 +1700,7 @@ export default function RegulationLibrary() {
           </div>
         </form>}
       </VaultModal>
+
     </main>
   );
 }

@@ -1,6 +1,6 @@
 # Từ điển dữ liệu V2
 
-Schema vật lý: [001_v2_schema.sql](../../database/sqlserver/migrations/001_v2_schema.sql). Ràng buộc liên dòng: [002_v2_integrity.sql](../../database/sqlserver/migrations/002_v2_integrity.sql). Bảng dưới là bản đồ 38 bảng theo chuỗi migration 001–008; kiểu/cột/default/FK chi tiết lấy trực tiếp từ migration đã áp dụng.
+Schema vật lý: [001_v2_schema.sql](../../database/sqlserver/migrations/001_v2_schema.sql). Ràng buộc liên dòng: [002_v2_integrity.sql](../../database/sqlserver/migrations/002_v2_integrity.sql). Bảng dưới là bản đồ **40 bảng** theo chuỗi migration `001`–`010`; kiểu/cột/default/FK chi tiết lấy trực tiếp từ migration đã áp dụng.
 
 | Nhóm | Bảng | Ý nghĩa |
 | --- | --- | --- |
@@ -11,9 +11,10 @@ Schema vật lý: [001_v2_schema.sql](../../database/sqlserver/migrations/001_v2
 | Thành viên | membership_invitations, membership_join_requests, memberships | Lời mời, đơn gia nhập và quan hệ có hiệu lực; yêu cầu đồng ý, không chồng kỳ. |
 | Quyền tổ chức | org_access_grants | Từng quyền tại tổ chức, có tùy chọn hậu duệ và thời hạn. |
 | Liên kết cơ cấu | organization_link_requests, organization_link_history | Yêu cầu gắn/tách/chuyển, người đồng ý và lịch sử bất biến. |
-| Kho cá nhân | achievement_types, achievements | Danh mục và thành tích thuộc trực tiếp người dùng; thùng rác qua deleted_at, không có trạng thái duyệt. |
+| Kho cá nhân | achievement_types, achievements | Danh mục và thành tích thuộc trực tiếp người dùng; thùng rác qua `deleted_at`, có cờ nguồn gốc AI (`ai_origin`, `ai_confidence`, `ai_reviewed_at`). |
 | Minh chứng | evidence_files, evidence_shares | Metadata tệp private và quyền chia sẻ theo người/tổ chức. |
-| Quy chế | regulations, regulation_versions | Văn bản và phiên bản DRAFT/PUBLISHED; đã xuất bản thì bất biến. |
+| Nhập hàng loạt (V3) | ingestion_batches, ingestion_items | Hàng đợi xử lý hàng loạt minh chứng bằng AI, chống trùng SHA-256 và cô lập lỗi `NEEDS_MANUAL`. |
+| Quy chế | regulations, regulation_versions | Văn bản (`archived_at`) và phiên bản `DRAFT`/`PUBLISHED` (`award_group_code`, `award_title`, `ai_extracted`); đã xuất bản thì bất biến. |
 | Phân phối quy chế | regulation_shares, regulation_adoptions, regulation_personal_exclusions | Chia sẻ, ghim phiên bản và loại trừ cá nhân. |
 | Tệp nguồn | regulation_source_files | Metadata PDF/DOCX theo phiên bản, trạng thái trích xuất và hash. |
 | Tiêu chí | criterion_groups, criteria | Nhóm AND/OR, tiêu chí bắt buộc/loại trừ, rule JSON và tham chiếu nguồn. |

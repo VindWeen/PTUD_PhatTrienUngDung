@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import Modal from '../components/common/VaultDialog';
 import VaultTabs from '../components/common/VaultTabs';
 import NumberedPagination from '../components/common/NumberedPagination';
-import { Plus, FileArchive, Sparkles } from 'lucide-react';
+import { Plus, FileArchive, Sparkles, RotateCcw, Paperclip } from 'lucide-react';
 import { api, array, saveBlob } from '../services/vaultApi';
 import { useLoad } from '../hooks/useLoad';
 import { Page } from '../components/common/VaultPage';
@@ -401,6 +401,9 @@ export function Discovery() {
   const [directResults, setDirectResults] = useState({});
   const [directBusy, setDirectBusy] = useState(false);
   const [fallbackNotices, setFallbackNotices] = useState({});
+  const [listSearch, setListSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [expandedEvidence, setExpandedEvidence] = useState({});
   const selectAll = useRef(null);
   const detailHeading = useRef(null);
   const listHeading = useRef(null);
@@ -409,6 +412,15 @@ export function Discovery() {
     if (Number(fresh.id) > Number(summaries.get(id)?.id || 0)) summaries.set(id, fresh);
   }
   const versions = deduplicateAssessmentContexts(array(docs.data)).filter(([, context]) => effective({ ...context, publication_status: 'PUBLISHED' }, date));
+  const visibleVersions = versions.filter(([id, item]) => {
+    const q = listSearch.trim().toLocaleLowerCase('vi');
+    if (q && !`${item.name || ''} ${item.code || ''}`.toLocaleLowerCase('vi').includes(q)) return false;
+    const status = directResults[id]?.conclusion || summaries.get(id)?.conclusion || null;
+    if (statusFilter === 'met') return status === 'MET';
+    if (statusFilter === 'unmet') return status && status !== 'MET';
+    if (statusFilter === 'unchecked') return !status;
+    return true;
+  });
   const selectedItems = versions.filter(([key]) => selected.includes(key));
   const linked = versions.find(([, item]) => String(item.regulation_version_id) === params.get('version')
     && (!params.get('adoption') || String(item.adoption_id) === params.get('adoption')));
@@ -549,10 +561,7 @@ export function Discovery() {
   const directResult = key ? directResults[key] : null;
 
   return <Page title="Đối chiếu quy chế" description="Xem tiêu chí và kiểm tra hồ sơ theo ngày đối chiếu."
-    actions={<>
-      {personalVisible && <Field label="Ngày đối chiếu"><input className={input} type="date" value={date} disabled={busy} onChange={event => setDay(event.target.value)} /></Field>}
-      <Link className={secondary} to="/regulations">Tra cứu kho quy chế</Link>
-    </>}>
+    actions={personalVisible ? <Field label="Ngày đối chiếu"><input className={input} type="date" value={date} disabled={busy} onChange={event => setDay(event.target.value)} /></Field> : null}>
     {canCheckOrganization && <VaultTabs value={scope} onChange={setScope} items={[['personal', 'Cá nhân'], ['organization', 'Tổ chức']]} />}
     {!personalVisible && <OrganizationAssessment />}
     {personalVisible && <>
@@ -562,18 +571,51 @@ export function Discovery() {
           <h2 className="text-lg font-bold" ref={listHeading} tabIndex={-1}>Quy chế đang áp dụng</h2>
           <Load state={docs}>
             {versions.length ? <>
+              <div className="mt-3 space-y-2.5">
+                <input
+                  type="search"
+                  className={input}
+                  placeholder="Tìm nhanh theo tên hoặc mã quy chế..."
+                  value={listSearch}
+                  onChange={e => setListSearch(e.target.value)}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    ['all', `Tất cả (${versions.length})`],
+                    ['met', 'Đạt'],
+                    ['unmet', 'Chưa đạt'],
+                    ['unchecked', 'Chưa xét'],
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setStatusFilter(id)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                        statusFilter === id
+                          ? 'bg-[#154696] text-white shadow-sm'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="assessment-toolbar">
-                <label className="flex min-h-11 cursor-pointer items-center gap-2">
-                  <input ref={selectAll} type="checkbox" className="accent-teal-700" disabled={busy} checked={selectedItems.length === versions.length}
-                    onChange={event => setSelected(event.target.checked ? versions.map(([id]) => id) : [])} />
-                  Chọn tất cả ({versions.length})
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+                  <input ref={selectAll} type="checkbox" className="accent-brand-600" disabled={busy} checked={visibleVersions.length > 0 && visibleVersions.every(([id]) => selected.includes(id))}
+                    onChange={event => setSelected(event.target.checked ? [...new Set([...selected, ...visibleVersions.map(([id]) => id)])] : selected.filter(id => !visibleVersions.some(([vid]) => vid === id)))} />
+                  Chọn tất cả ({visibleVersions.length})
                 </label>
                 <button type="button" className={button} disabled={busy || !selectedItems.length} onClick={() => evaluate(selectedItems)}>
                   {busy ? 'Đang đối chiếu…' : selectedItems.length ? 'Đối chiếu (' + selectedItems.length + ')' : 'Đối chiếu'}
                 </button>
               </div>
-              <ul className="assessment-list">
-                {versions.map(([id, item]) => {
+              {!visibleVersions.length ? (
+                <p className="py-6 text-center text-xs text-slate-500">Không có quy chế nào khớp bộ lọc.</p>
+              ) : (
+              <ul className="assessment-list max-h-[600px] overflow-y-auto pr-1">
+                {visibleVersions.map(([id, item]) => {
                   const last = summaries.get(id);
                   const formatSource = src => src.context_type === 'ORGANIZATION'
                     ? orgs.find(org => String(org.id) === String(src.organization_id))?.name || 'Tổ chức #' + src.organization_id
@@ -583,7 +625,7 @@ export function Discovery() {
                     : formatSource(item);
                   return <li key={id} className="assessment-row" data-active={id === key}>
                     <label className="assessment-check" title={'Chọn để đối chiếu: ' + item.name}>
-                      <input type="checkbox" className="accent-teal-700" aria-label={'Chọn ' + item.name + ' · ' + scopeLabel}
+                      <input type="checkbox" className="accent-brand-600" aria-label={'Chọn ' + item.name + ' · ' + scopeLabel}
                         checked={selected.includes(id)} disabled={busy}
                         onChange={event => setSelected(event.target.checked ? [...selected, id] : selected.filter(value => value !== id))} />
                     </label>
@@ -606,6 +648,7 @@ export function Discovery() {
                   </li>;
                 })}
               </ul>
+              )}
             </> : <Empty action={<Link className={secondary} to="/regulations">Xem kho quy chế</Link>}>Chưa có quy chế nào có hiệu lực vào ngày này.</Empty>}
           </Load>
           {notice && <p role="status" className="vault-meta mt-3">{notice}</p>}
@@ -620,19 +663,23 @@ export function Discovery() {
             setMobileDetail(false);
             requestAnimationFrame(() => listHeading.current?.focus());
           }}>Về danh sách quy chế</button>
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-3">
             <h2 id="assessment-detail-heading" className="min-w-0 break-words text-lg font-bold" ref={detailHeading} tabIndex={-1}>{active?.name || 'Chi tiết đối chiếu'}</h2>
             <div className="flex flex-wrap gap-2">
-              {active && <button type="button" className={secondary} disabled={directBusy || busy} onClick={() => evaluateDirect(active, key)}>
+              {active && <button type="button" className={button} disabled={busy || directBusy} onClick={() => evaluate([[key, active]])}>
+                {busy ? 'Đang đối chiếu…' : 'Đối chiếu ngay'}
+              </button>}
+              {active && <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border border-[#f6dc8a] bg-[#fef7e0] text-[#9a6b00] hover:bg-[#fdeeb9] dark:bg-amber-950/50 dark:border-amber-700 dark:text-amber-300 transition-colors disabled:opacity-50" disabled={directBusy || busy} onClick={() => evaluateDirect(active, key)}>
                 <Sparkles size={16} /> {directBusy ? 'AI đang đọc hồ sơ…' : 'AI đọc & đánh giá'}
               </button>}
-              {summary && <button type="button" className={secondary} onClick={() => setHistoryPage(1)}>Lịch sử chạy ({summary.history_count})</button>}
+              {summary && <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border border-slate-300 bg-slate-100 text-slate-800 hover:bg-[#eaf1fb] hover:border-[#154696] dark:bg-slate-800 dark:border-slate-600 dark:text-slate-100 transition-colors" onClick={() => setHistoryPage(1)}>Lịch sử chạy ({summary.history_count})</button>}
+              {previousRun?.key === key && <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border border-[#93b4e8] bg-[#eaf1fb] text-[#154696] hover:bg-[#d4e2f7] dark:bg-blue-950/60 dark:border-blue-700 dark:text-blue-200 transition-colors" onClick={() => setPreviousRun(null)}><RotateCcw size={16} /> Về kết quả mới nhất</button>}
             </div>
           </div>
           <ErrorMessage error={error} />
-          {directResult && <div className="mt-4 rounded-xl border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-800 dark:bg-teal-950/30">
+          {directResult && <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-800 dark:bg-blue-950/30">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="flex items-center gap-1.5 text-sm text-teal-900 dark:text-teal-200"><Sparkles size={15} /> Đánh giá trực tiếp từ AI (tham khảo)</strong>
+              <strong className="flex items-center gap-1.5 text-sm text-brand-700 dark:text-blue-200"><Sparkles size={15} /> Đánh giá trực tiếp từ AI (tham khảo)</strong>
               <AssessmentBadge run={directResult} />
             </div>
             <p className="mt-2 text-sm">{directResult.summary}</p>
@@ -663,9 +710,8 @@ export function Discovery() {
                 <p className="vault-meta">Ngày xét <DateText value={displayRun.evaluation_date} />{displayRun.completed_at && ' · Chạy lúc ' + new Date(displayRun.completed_at).toLocaleString('vi-VN')}</p>
                 {(String(displayRun.evaluation_date).slice(0, 10) !== date || displayRun.stale || previousRun?.key === key) && <p className="vault-meta">
                   {displayRun.stale ? 'Hồ sơ đã thay đổi. Hãy chạy lại để cập nhật kết quả.' : 'Đang hiển thị kết quả lần trước.'}
-                  {previousRun?.key === key && <button type="button" className="ml-2 text-teal-700 underline dark:text-teal-300" onClick={() => setPreviousRun(null)}>Về kết quả mới nhất</button>}
                 </p>}
-                <button type="button" className={secondary} disabled={downloading !== null}
+                <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold bg-[#eaf1fb] text-[#154696] border border-[#93b4e8] hover:bg-[#d4e2f7] dark:bg-blue-950/60 dark:border-blue-700 dark:text-blue-200 transition-colors disabled:opacity-50" disabled={downloading !== null}
                   onClick={() => download('/ai/export-dossier-zip', 'minh-chung.zip', { runId: displayRun.id })}><FileArchive size={16} /> Tải minh chứng (ZIP)</button>
               </div>}
               <h3 className="mt-4 font-semibold">{displayRun ? 'Kết quả từng tiêu chí' : 'Tiêu chí cần đạt'} ({displayRun ? criteria.filter(({ row }) => row.conclusion === 'MET').length + '/' : ''}{criteria.length}{displayRun ? ' đạt' : ''})</h3>
@@ -688,16 +734,48 @@ export function Discovery() {
                     {row?.actual_value != null && <p className="vault-meta">Hồ sơ ghi nhận: {row.actual_value} {row.measure_unit}</p>}
                     {criterion?.source_reference && <p className="vault-meta">Căn cứ: {criterion.source_reference}</p>}
                     {row && missingText(row.missing_details) && <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">{missingText(row.missing_details)}</p>}
-                    {!!row?.evidence_files?.length && <ul className="mt-2">{row.evidence_files.map(file => <li key={file.id}>
-                      <button type="button" className="min-h-11 break-all text-left text-sm text-teal-800 underline dark:text-teal-300" disabled={downloading !== null}
-                        onClick={() => download('/evidence-files/' + file.id + '/download', file.original_filename)}>{file.original_filename}</button>
-                    </li>)}</ul>}
-                    {missing && !manualReview && <div className="mt-2 flex flex-wrap gap-2">
-                      {canAdd && <Link className={secondary} to={'/achievements?' + addParams}><Plus size={15} /> Bổ sung thành tích</Link>}
-                      {(row.conclusion === 'INSUFFICIENT_DATA' || needsLess || criterion?.is_exclusion) && <Link className={secondary} to="/achievements">Kiểm tra dữ liệu đã nhập</Link>}
-                      {!displayRun?.stale && ['NOT_MET', 'INSUFFICIENT_DATA'].includes(row?.conclusion) && !criterion?.is_exclusion && !needsLess && (Number(row.missing_details?.remaining) > 0 || Number(row.target_value ?? 0) > Number(row.actual_value ?? 0)) &&
-                        (createdGoals[row.id] ? <Link className={secondary} to={createdGoals[row.id] === true ? '/kpi' : '/kpi?goal=' + createdGoals[row.id]}>Xem mục tiêu</Link>
-                          : <button type="button" className={secondary} disabled={creatingGoal !== null} onClick={() => createGoal(row)}>{creatingGoal === row.id ? 'Đang tạo…' : 'Tạo mục tiêu'}</button>)}
+                    {!!row?.evidence_files?.length && (() => {
+                      const files = row.evidence_files;
+                      const isExpanded = Boolean(expandedEvidence[row.id]);
+                      const visibleFiles = isExpanded ? files : files.slice(0, 3);
+                      const hiddenCount = files.length - visibleFiles.length;
+                      return <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {visibleFiles.map(file => (
+                          <button
+                            key={file.id}
+                            type="button"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-[#154696] hover:border-[#93b4e8] hover:bg-[#eaf1fb] dark:border-slate-700 dark:bg-slate-800 dark:text-blue-300 dark:hover:bg-slate-700 transition-colors max-w-full disabled:opacity-50"
+                            disabled={downloading !== null}
+                            onClick={() => download('/evidence-files/' + file.id + '/download', file.original_filename)}
+                          >
+                            <Paperclip size={12} className="shrink-0" />
+                            <span className="truncate max-w-[240px]" title={file.original_filename}>{file.original_filename}</span>
+                          </button>
+                        ))}
+                        {files.length > 3 && (
+                          <button
+                            type="button"
+                            className="inline-flex items-center rounded-lg border border-[#bfd4f5] bg-[#eaf1fb] px-2.5 py-1.5 text-xs font-semibold text-[#154696] hover:bg-[#d4e2f7] dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-200 transition-colors"
+                            onClick={() => setExpandedEvidence(prev => ({ ...prev, [row.id]: !isExpanded }))}
+                          >
+                            {hiddenCount > 0 ? `+${hiddenCount} minh chứng khác` : 'Thu gọn'}
+                          </button>
+                        )}
+                      </div>;
+                    })()}
+                    {missing && !manualReview && <div className="mt-2.5 flex flex-wrap gap-2">
+                      {canAdd && <Link className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold bg-[#eaf1fb] text-[#154696] border border-[#bfd4f5] hover:bg-[#d4e2f7] dark:bg-blue-950/60 dark:border-blue-700 dark:text-blue-200 transition-colors" to={'/achievements?' + addParams}><Plus size={14} /> Bổ sung thành tích</Link>}
+                      {(row.conclusion === 'INSUFFICIENT_DATA' || needsLess || criterion?.is_exclusion) && <Link className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-200 transition-colors" to="/achievements">Kiểm tra dữ liệu đã nhập</Link>}
+                      {(() => {
+                        const linkedGoalId = createdGoals[row.id] || row.linked_goal_id;
+                        if (linkedGoalId) {
+                          return <Link className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold bg-[#fef7e0] text-[#9a6b00] border border-[#f6dc8a] hover:bg-[#fdeeb9] dark:bg-amber-950/50 dark:border-amber-700 dark:text-amber-300 transition-colors" to={linkedGoalId === true ? '/kpi' : '/kpi?goal=' + linkedGoalId}>Xem mục tiêu</Link>;
+                        }
+                        if (!displayRun?.stale && ['NOT_MET', 'INSUFFICIENT_DATA'].includes(row?.conclusion) && !criterion?.is_exclusion && !needsLess && (Number(row.missing_details?.remaining) > 0 || Number(row.target_value ?? 0) > Number(row.actual_value ?? 0))) {
+                          return <button type="button" className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold bg-[#fef7e0] text-[#9a6b00] border border-[#f6dc8a] hover:bg-[#fdeeb9] dark:bg-amber-950/50 dark:border-amber-700 dark:text-amber-300 transition-colors disabled:opacity-50" disabled={creatingGoal !== null} onClick={() => createGoal(row)}>{creatingGoal === row.id ? 'Đang tạo…' : 'Tạo mục tiêu'}</button>;
+                        }
+                        return null;
+                      })()}
                     </div>}
                   </li>;
                 })}

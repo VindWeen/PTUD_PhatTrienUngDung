@@ -36,14 +36,14 @@ const shortcuts = [
     tone: 'blue' 
   },
   { 
-    title: 'Tạo & Chia sẻ CV', 
-    subtitle: 'Thiết kế CV từ hồ sơ cá nhân', 
+    title: 'e-Portfolio cá nhân', 
+    subtitle: 'Tạo & chia sẻ hồ sơ thành tích số', 
     icon: FileUser, 
     to: '/me/profile?tab=cv', 
     tone: 'teal' 
   },
   { 
-    title: 'Mục tiêu / KPI', 
+    title: 'Mục tiêu', 
     subtitle: 'Theo dõi việc cần làm', 
     icon: Target, 
     to: '/kpi', 
