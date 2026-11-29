@@ -182,7 +182,7 @@ export function Organizations() {
       title="Tổ chức"
       description="Không gian của các tổ chức bạn tham gia và những đơn vị bạn được giao quản lý."
       actions={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2" data-tour="orgs-actions">
           <button className={secondary} onClick={() => setShowApplications(true)}>Xin gia nhập</button>
           <button className={secondary} onClick={() => setShowInvites(true)}>
             Lời mời đến ({array(invites.data).filter(i => i.status === 'PENDING').length})
@@ -230,7 +230,7 @@ export function Organizations() {
       {/* KHÔNG GIAN TỔ CHỨC ĐƯỢC CHỌN (HIỂN THỊ RÕ RÀNG VỚI NÚT ĐÓNG NỔI BẬT) */}
       {selected && selectedOrg && (
         <section id="active-org-workspace" className="p-6 mb-6 rounded-2xl bg-white dark:bg-slate-800 space-y-5 transition-all">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-700">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-700" data-tour="orgs-workspace-header">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-blue-100 text-brand-700 dark:bg-blue-950 dark:text-blue-200 flex items-center justify-center font-bold text-lg">
                 <Building2 size={24} />
@@ -255,7 +255,7 @@ export function Organizations() {
             </button>
           </div>
 
-          <nav aria-label="Nội dung chi tiết tổ chức" className="flex flex-wrap gap-x-5 border-b border-slate-200 dark:border-slate-700">
+          <nav aria-label="Nội dung chi tiết tổ chức" data-tour="orgs-workspace-tabs" className="flex flex-wrap gap-x-5 border-b border-slate-200 dark:border-slate-700">
             {workspaceTabs.map(([id, label]) => (
               <button key={id} type="button" aria-pressed={activeTab === id}
                 className={'min-h-11 border-b-2 px-2 text-sm font-semibold ' + (activeTab === id ? 'border-brand-600 text-brand-600 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-brand-600 dark:text-slate-300')}
@@ -264,7 +264,7 @@ export function Organizations() {
               </button>
             ))}
           </nav>
-          <div hidden={activeTab !== 'members'}>
+          <div hidden={activeTab !== 'members'} data-tour="orgs-members">
             <OrganizationMembers key={selected} members={members}
               organizationId={selected}
               organizations={array(state.data)} onOpenOrganization={select}
@@ -358,7 +358,7 @@ export function Organizations() {
                 Bạn chưa tham gia tổ chức nào. Hãy kiểm tra lời mời hoặc tạo nhóm độc lập.
               </Empty>
             ) : (
-              <div className="vault-library-list vault-organization-list">
+              <div className="vault-library-list vault-organization-list" data-tour="orgs-list">
                 {mine.map(org => {
                   const role = membership.find(m => String(m.organization_id) === String(org.id));
                   const parentOrg = array(state.data).find(o => String(o.id) === String(org.parent_id));

@@ -6,6 +6,8 @@ import { Moon, Sun, UserRound } from 'lucide-react';
 import NotificationDropdown from '../components/common/NotificationDropdown';
 import { useTheme } from '../hooks/useTheme';
 import GlobalSearch from '../components/common/GlobalSearch';
+import { TourProvider } from '../tour/TourContext';
+import TourMenuButton from '../tour/TourMenuButton';
 
 const roleLabels = { 
   MEMBER: 'Thành viên', 
@@ -14,7 +16,11 @@ const roleLabels = {
 };
 
 export default function MainLayout() {
-  return <MainLayoutContent />;
+  return (
+    <TourProvider>
+      <MainLayoutContent />
+    </TourProvider>
+  );
 }
 
 function MainLayoutContent() {
@@ -36,9 +42,12 @@ function MainLayoutContent() {
         <div className="p-4 sm:p-6 lg:p-8 max-w-[1440px] mx-auto">
           {user && (
             <div aria-label="Tài khoản đang đăng nhập" className="workspace-topbar">
-              <GlobalSearch />
-              <div className="workspace-topbar-actions">
+              <div className="min-w-0 flex-1 max-w-lg" data-tour="topbar-search">
+                <GlobalSearch />
+              </div>
+              <div className="workspace-topbar-actions" data-tour="topbar-actions">
                 <NotificationDropdown />
+                <TourMenuButton />
                 <button 
                   type="button" 
                   className="workspace-icon-button" 

@@ -103,7 +103,7 @@ export default function Dashboard() {
         </div>
 
         {/* Thẻ Tổng quan chỉ số hồ sơ (Soft Ice Blue Card) */}
-        <div className="dash-summary">
+        <div className="dash-summary" data-tour="dash-summary">
           <div className="dash-summary-header">
             <h2>Tổng quan hồ sơ</h2>
             <p>Các chỉ số hoạt động cá nhân của bạn</p>
@@ -166,7 +166,7 @@ export default function Dashboard() {
       </section>
 
       {/* 4 Thẻ lối tắt nhanh (Soft UI Cards) */}
-      <section className="dash-shortcuts" aria-label="Thao tác nhanh">
+      <section className="dash-shortcuts" aria-label="Thao tác nhanh" data-tour="dash-shortcuts">
         {shortcuts.map(({ title, subtitle, icon: Icon, to, tone }) => (
           <Link to={to} key={to} className="dash-shortcut-card">
             <span className={`dash-shortcut-badge ${tone}`}>
@@ -185,10 +185,12 @@ export default function Dashboard() {
 
       {/* Workspace: Lịch cá nhân (Trái) & Lộ trình mục tiêu (Phải) */}
       <section className="dash-workspace">
-        <DashboardCalendar />
+        <div data-tour="dash-calendar" className="min-w-0">
+          <DashboardCalendar />
+        </div>
 
         {/* Cột Lộ trình mục tiêu */}
-        <aside className="dash-goals" aria-labelledby="goals-heading">
+        <aside className="dash-goals" aria-labelledby="goals-heading" data-tour="dash-goals">
           <div className="dash-section-head">
             <div>
               <h2 id="goals-heading">Lộ trình mục tiêu</h2>

@@ -1,6 +1,7 @@
 import React, { Fragment, useCallback, useEffect, useState } from 'react';
 import VaultModal from '../components/common/VaultDialog';
 import { formatRegulationOperator } from './regulationRule';
+import { DRAWER_TOURS } from '../tour/tourSteps';
 import { deduplicateAssessmentContexts } from './assessmentSelection';
 import RegulationRuleDescription from './RegulationRuleDescription';
 import VaultTabs from '../components/common/VaultTabs';
@@ -848,6 +849,7 @@ export default function RegulationLibrary() {
       </Link>
       <button 
         type="button" 
+        data-tour="regulations-add"
         className={button} 
         disabled={busy > 0} 
         onClick={() => { setRegIngest({ running: false, processed: 0, total: 0, awards: [], failures: [] }); setCreatingDoc(true); }}
@@ -876,7 +878,7 @@ export default function RegulationLibrary() {
 
         {!selected && <section className={panel}>
           {/* Tabs chính */}
-          <div className="vault-list-heading pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div data-tour="regulations-tabs" className="vault-list-heading pb-3 border-b border-slate-100 dark:border-slate-800">
             <VaultTabs label="Phạm vi quy chế" value={tab} onChange={value => { setTab(value); }}
               items={[
                 ['applicable', 'Đang áp dụng (' + activeContexts.length + ')'],
@@ -889,7 +891,7 @@ export default function RegulationLibrary() {
 
           {/* Ô tìm kiếm & Bộ lọc Danh mục */}
           {tab !== 'shares' && (
-            <div className="regulation-filters">
+            <div className="regulation-filters" data-tour="regulations-filters">
               <div className="min-w-0">
                 <Field label="Tìm kiếm theo tên quy chế hoặc mã">
                   <input 
@@ -971,6 +973,7 @@ export default function RegulationLibrary() {
             {(search || categoryFilter !== 'all' || (tab === 'unit' && unitFilter)) && <button type="button" className={secondary}
               onClick={() => { setSearch(''); setCategoryFilter('all'); setUnitFilter(''); setUnitSearch(''); }}>Xóa bộ lọc</button>}
           </div>}
+          <div data-tour="regulations-list">
           {loading ? (
             <div className="p-12 text-center flex flex-col items-center justify-center">
               <div className="w-8 h-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin mb-2"></div>
@@ -1324,15 +1327,16 @@ export default function RegulationLibrary() {
               ))}
             </>
           )}
+          </div>
         </section>}
 
         {selected && loading && <p role="status">Đang tải quy chế…</p>}
         {selected && !loading && !selectedDoc && <Link className={secondary} to="/regulations">Về Kho quy chế</Link>}
         {selectedDoc && <div className="space-y-4">
           <Link className="min-h-11 inline-flex items-center text-brand-700 underline dark:text-blue-300" to="/regulations">← Quay lại Kho quy chế</Link>
-          <header className="vault-page-header">
+          <header className="vault-page-header" data-tour="regulation-detail-header">
             <div><h1>{selectedDoc.name}</h1><p className="vault-meta">{selectedDoc.code} · Chủ sở hữu: {selectedDoc.owner_type === 'PERSONAL' ? 'Cá nhân' : name(selectedDoc.owner_organization_id)}</p></div>
-            <div className="vault-page-actions">
+            <div className="vault-page-actions" data-tour="regulation-detail-actions">
               {canApplyPersonal && !selectedDoc.archived_at && <button type="button" aria-pressed={personalApplied}
                 title={personalApplied ? 'Bấm để bỏ áp dụng cho hồ sơ cá nhân' : 'Áp dụng quy chế này cho hồ sơ cá nhân của bạn'}
                 className={personalApplied
@@ -1459,6 +1463,7 @@ export default function RegulationLibrary() {
               )}
 
               {version ? (
+                <div data-tour="regulation-detail-editor">
                 <Editor 
                   key={version} 
                   doc={selectedDoc} 
@@ -1468,6 +1473,7 @@ export default function RegulationLibrary() {
                   action={action}
                   confirmAction={setConfirmation}
                 />
+                </div>
               ) : (
                 <div className="p-12 text-center text-slate-400 text-xs">
                   Chọn phiên bản để xem nhóm và tiêu chí.
@@ -1574,12 +1580,13 @@ export default function RegulationLibrary() {
         {/* DRAWER: THÊM QUY CHẾ MỚI (AI KÉO THẢ + TÙY CHỌN THỦ CÔNG) */}
         <VaultModal
           drawer
+          drawerTourSteps={DRAWER_TOURS['regulation-drawer']}
           open={creatingDoc}
           onClose={() => { if (!busy && !regIngest.running) setCreatingDoc(false); }}
           title="Thêm quy chế mới"
         >
           {creatingDoc && <div className="space-y-4">
-            <section className="achievement-section">
+            <section className="achievement-section" data-tour="drawer-reg-ai">
               <h3 className="font-semibold">Nhập nhanh từ tệp quy chế (AI tự tách danh hiệu)</h3>
               <label
                 className={'achievement-drop is-prominent transition-colors ' + (regDragging ? '!border-[#154696] !bg-[#d4e2f7]/60' : '')}
@@ -1632,7 +1639,7 @@ export default function RegulationLibrary() {
               )}
             </section>
 
-            <details className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+            <details className="rounded-xl border border-slate-200 dark:border-slate-700 p-3" data-tour="drawer-reg-manual">
               <summary className="cursor-pointer text-xs font-bold uppercase tracking-wider text-[#154696] dark:text-blue-300">
                 Hoặc tự tạo quy chế thủ công
               </summary>

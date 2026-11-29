@@ -52,6 +52,7 @@ export function Reports() {
       description="Tổng hợp thành tích trong kho cá nhân theo năm, nhóm phân loại và tỷ lệ minh chứng."
       actions={<Link className={secondary} to="/achievements">Về kho thành tích</Link>}
     >
+      <div data-tour="reports-root">
       <Load state={state}>
         {!allItems.length ? (
           <section className={panel}>
@@ -62,7 +63,7 @@ export function Reports() {
         ) : (
           <div className="space-y-5">
             {/* 4 KPI Cards */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="reports-kpis">
               <div className={panel + ' !p-4 flex items-start gap-3.5'}>
                 <div className="h-10 w-10 rounded-xl bg-[#eaf1fb] text-[#154696] flex items-center justify-center shrink-0 dark:bg-blue-950/60 dark:text-blue-300">
                   <Award size={20} />
@@ -115,7 +116,7 @@ export function Reports() {
             </div>
 
             {/* Bộ lọc theo năm */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2" data-tour="reports-year-filter">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">Lọc theo năm:</span>
               <button
                 type="button"
@@ -145,7 +146,7 @@ export function Reports() {
             </div>
 
             {/* 2 biểu đồ / bảng phân bổ */}
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-5 lg:grid-cols-2" data-tour="reports-charts">
               <section className={panel}>
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">Phân bổ theo năm</h2>
@@ -215,6 +216,7 @@ export function Reports() {
           </div>
         )}
       </Load>
+      </div>
     </Page>
   );
 }

@@ -1,0 +1,146 @@
+@import 'driver.js/dist/driver.css';
+
+/* =====================================================================
+   LHU Product Tour Styling (Light & Dark Mode)
+   ===================================================================== */
+.driver-popover.lhu-tour-popover {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 20px;
+  padding: 18px 20px;
+  box-shadow: 0 20px 44px -12px rgba(15, 35, 71, 0.28);
+  max-width: min(360px, calc(100vw - 24px));
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.dark .driver-popover.lhu-tour-popover {
+  background: #0f172a;
+  color: #f1f5f9;
+  border-color: #334155;
+  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.65);
+}
+
+.driver-popover.lhu-tour-popover .driver-popover-title {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #154696;
+  line-height: 1.35;
+  padding-right: 22px;
+}
+
+.dark .driver-popover.lhu-tour-popover .driver-popover-title {
+  color: #93c5fd;
+}
+
+.driver-popover.lhu-tour-popover .driver-popover-description {
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: #475569;
+  margin-top: 8px;
+}
+
+.dark .driver-popover.lhu-tour-popover .driver-popover-description {
+  color: #cbd5e1;
+}
+
+.driver-popover.lhu-tour-popover .driver-popover-progress-text {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.dark .driver-popover.lhu-tour-popover .driver-popover-progress-text {
+  color: #94a3b8;
+}
+
+.driver-popover.lhu-tour-popover .driver-popover-footer {
+  margin-top: 14px;
+  gap: 8px;
+}
+
+.driver-popover.lhu-tour-popover .driver-popover-next-btn {
+  background: #154696;
+  color: #ffffff;
+  text-shadow: none;
+  border: 1px solid #154696;
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.driver-popover.lhu-tour-popover .driver-popover-next-btn:hover {
+  background: #0f3573;
+}
+
+.dark .driver-popover.lhu-tour-popover .driver-popover-next-btn {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.driver-popover.lhu-tour-popover .driver-popover-prev-btn {
+  background: #f1f5f9;
+  color: #334155;
+  text-shadow: none;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.dark .driver-popover.lhu-tour-popover .driver-popover-prev-btn {
+  background: #1e293b;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+
+.driver-popover.lhu-tour-popover .driver-popover-close-btn {
+  color: #64748b;
+  top: 14px;
+  right: 14px;
+}
+
+.driver-popover.lhu-tour-popover .driver-popover-close-btn:hover {
+  color: #0f172a;
+}
+
+.dark .driver-popover.lhu-tour-popover .driver-popover-close-btn:hover {
+  color: #ffffff;
+}
+
+/* =====================================================================
+   In-Dialog Mini Tour (Inside <dialog> Top Layer)
+   ===================================================================== */
+.lhu-dialog-tour-highlight {
+  position: relative;
+  z-index: 20;
+  border-radius: 14px;
+  box-shadow: 0 0 0 3px #154696, 0 0 0 7px rgba(21, 70, 150, 0.22);
+  transition: box-shadow 0.2s ease;
+}
+
+.dark .lhu-dialog-tour-highlight {
+  box-shadow: 0 0 0 3px #60a5fa, 0 0 0 7px rgba(96, 165, 250, 0.25);
+}
+
+.lhu-dialog-tour-card {
+  position: sticky;
+  bottom: 12px;
+  z-index: 30;
+  margin-top: 16px;
+  border-radius: 18px;
+  border: 1px solid #bfd4f5;
+  background: #ffffff;
+  color: #0f172a;
+  padding: 14px 16px;
+  box-shadow: 0 18px 36px -10px rgba(15, 35, 71, 0.35);
+}
+
+.dark .lhu-dialog-tour-card {
+  background: #0f172a;
+  color: #f1f5f9;
+  border-color: #3b82f6;
+  box-shadow: 0 18px 36px -10px rgba(0, 0, 0, 0.75);
+}

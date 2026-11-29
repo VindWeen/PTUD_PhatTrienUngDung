@@ -46,8 +46,10 @@ export function Admin() {
   return (
     <Page title="Quản trị hệ thống" description="Quản lý tài khoản và quyền toàn hệ thống.">
       {message && <p role="status" className="vault-summary mb-4">{message}</p>}
+      <div data-tour="admin-tabs">
       <VaultTabs label="Quản trị hệ thống" value={tab} onChange={setTab}
         items={[['accounts', 'Tài khoản'], ['roles', 'Phân quyền'], ['catalog', 'Danh mục']]}>
+        <div data-tour="admin-panel">
         {tab === 'accounts' && <section className={panel}>
           <div className="vault-toolbar">
             <Field label="Tìm theo tên hoặc email"><input type="search" className={input} value={query} onChange={event => setQuery(event.target.value)} /></Field>
@@ -111,7 +113,9 @@ export function Admin() {
           </form>
         </section>}
         {tab === 'catalog' && <AchievementCatalog />}
+        </div>
       </VaultTabs>
+      </div>
 
       <Modal open={!!pending} title={pending?.title || 'Xác nhận'} onClose={event => {
         if (saving) event?.preventDefault();

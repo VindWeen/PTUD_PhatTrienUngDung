@@ -55,6 +55,7 @@ export function Profile() {
 
   return (
     <Page title="Hồ sơ & e-Portfolio" description="Quản lý thông tin cá nhân, hồ sơ thành tích số (e-Portfolio) và bảo mật tài khoản.">
+      <div data-tour="profile-tabs">
       <VaultTabs
         items={[
           ["personal", "Thông tin cá nhân"],
@@ -68,7 +69,7 @@ export function Profile() {
           <Load state={state}>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Cột trái: Thẻ định danh cá nhân */}
-              <div className="lg:col-span-4 soft-card p-5 flex flex-col items-start">
+              <div data-tour="profile-identity" className="lg:col-span-4 soft-card p-5 flex flex-col items-start">
                 <div className="h-12 w-12 rounded-xl bg-blue-100 text-brand-700 dark:bg-blue-950 dark:text-blue-200 flex items-center justify-center text-xl font-bold mb-3">
                   {(form.fullName || state.data?.fullName || 'U').charAt(0).toUpperCase()}
                 </div>
@@ -101,7 +102,7 @@ export function Profile() {
               </div>
 
               {/* Cột phải: Form thông tin cá nhân */}
-              <form className="lg:col-span-8 soft-card p-6 space-y-5" onSubmit={save}>
+              <form data-tour="profile-form" className="lg:col-span-8 soft-card p-6 space-y-5" onSubmit={save}>
                 <ErrorMessage error={error} />
                 {message && <p role="status" className="p-3 rounded-xl bg-blue-50 text-brand-700 border border-blue-200 text-sm font-semibold">{message}</p>}
 
@@ -152,6 +153,7 @@ export function Profile() {
         {(cvVisited || tab === 'cv') && <div hidden={tab !== 'cv'}><Cv embedded /></div>}
         {tab === 'security' && <PasswordForm />}
       </VaultTabs>
+      </div>
     </Page>
   );
 }
@@ -177,7 +179,7 @@ function PasswordForm() {
     finally { setBusy(false); }
   }
 
-  return <form className={panel + ' max-w-3xl space-y-4'} onSubmit={submit}>
+  return <form data-tour="profile-security-form" className={panel + ' max-w-3xl space-y-4'} onSubmit={submit}>
     <h2 className="text-lg font-semibold">Đổi mật khẩu</h2>
     <p className="vault-meta">Sau khi đổi mật khẩu, bạn cần đăng nhập lại.</p>
     <ErrorMessage error={error} />

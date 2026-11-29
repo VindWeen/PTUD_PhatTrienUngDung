@@ -241,7 +241,7 @@ function OrganizationAssessment() {
   const preview = draft?.recipients[draft.previewIndex];
   return <>
     <section className={panel + ' space-y-3'}>
-      <details open className="org-assessment-filters">
+      <details open className="org-assessment-filters" data-tour="discovery-org-controls">
         <summary className="cursor-pointer font-bold">Bộ lọc đối chiếu hàng loạt</summary>
         <fieldset disabled={busy || sending} className="mt-3 min-w-0">
           <div className="org-assessment-toolbar">
@@ -265,7 +265,7 @@ function OrganizationAssessment() {
               </select>
             </Field>}
           </div>
-          <div className="org-assessment-toolbar mt-2">
+          <div className="org-assessment-toolbar mt-2" data-tour="discovery-org-pickers">
             <AssessmentPicker key={'people:' + organizationId + ':' + includeChildren} label="Thành viên" disabled={!ready || busy}
               items={Array.from(people, ([id, person]) => ({ id, label: person.full_name || person.email, meta: person.organization_name, search: [person.full_name, person.email, person.organization_name].filter(Boolean).join(' ') }))}
               selected={peopleIds} onChange={setSelectedPeople} />
@@ -286,7 +286,7 @@ function OrganizationAssessment() {
       </div>}
     </section>
 
-    {!!rows.length && <section className={panel + ' space-y-4'}>
+    {!!rows.length && <section className={panel + ' space-y-4'} data-tour="discovery-org-results">
       <h2 className="text-lg font-bold">Kết quả đối chiếu ({rows.length} thành viên)</h2>
       <VaultTabs label="Lọc kết quả đối chiếu" value={filter} onChange={value => { setFilter(value); setPage(1); setPicked([]); }}
         items={[
@@ -561,13 +561,14 @@ export function Discovery() {
   const directResult = key ? directResults[key] : null;
 
   return <Page title="Đối chiếu quy chế" description="Xem tiêu chí và kiểm tra hồ sơ theo ngày đối chiếu."
-    actions={personalVisible ? <Field label="Ngày đối chiếu"><input className={input} type="date" value={date} disabled={busy} onChange={event => setDay(event.target.value)} /></Field> : null}>
-    {canCheckOrganization && <VaultTabs value={scope} onChange={setScope} items={[['personal', 'Cá nhân'], ['organization', 'Tổ chức']]} />}
+    actions={personalVisible ? <div data-tour="discovery-date"><Field label="Ngày đối chiếu"><input className={input} type="date" value={date} disabled={busy} onChange={event => setDay(event.target.value)} /></Field></div> : null}>
+    <div data-discovery-scope={personalVisible ? 'personal' : 'organization'}>
+    {canCheckOrganization && <div data-tour="discovery-scope"><VaultTabs value={scope} onChange={setScope} items={[['personal', 'Cá nhân'], ['organization', 'Tổ chức']]} /></div>}
     {!personalVisible && <OrganizationAssessment />}
     {personalVisible && <>
       {latest.error && <div className="mb-3 flex flex-wrap items-center gap-2"><ErrorMessage error={latest.error} /><button type="button" className={secondary} onClick={latest.reload}>Tải lại kết quả</button></div>}
       <div className="assessment-workspace" data-mobile-detail={mobileDetail && !!active}>
-        <section className={panel + ' assessment-sidebar'}>
+        <section className={panel + ' assessment-sidebar'} data-tour="discovery-sidebar">
           <h2 className="text-lg font-bold" ref={listHeading} tabIndex={-1}>Quy chế đang áp dụng</h2>
           <Load state={docs}>
             {versions.length ? <>
@@ -601,7 +602,7 @@ export function Discovery() {
                   ))}
                 </div>
               </div>
-              <div className="assessment-toolbar">
+              <div className="assessment-toolbar" data-tour="discovery-evaluate">
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
                   <input ref={selectAll} type="checkbox" className="accent-brand-600" disabled={busy} checked={visibleVersions.length > 0 && visibleVersions.every(([id]) => selected.includes(id))}
                     onChange={event => setSelected(event.target.checked ? [...new Set([...selected, ...visibleVersions.map(([id]) => id)])] : selected.filter(id => !visibleVersions.some(([vid]) => vid === id)))} />
@@ -658,7 +659,7 @@ export function Discovery() {
             {!busy && batch.failures.length > 0 && <button type="button" className={secondary} onClick={() => evaluate(batch.failures.map(entry => entry.item), batch.completed)}>Thử lại mục lỗi</button>}
           </div>}
         </section>
-        <section className={panel + ' assessment-detail'} aria-labelledby="assessment-detail-heading">
+        <section className={panel + ' assessment-detail'} aria-labelledby="assessment-detail-heading" data-tour="discovery-detail">
           <button type="button" className={secondary + ' assessment-back mb-3'} onClick={() => {
             setMobileDetail(false);
             requestAnimationFrame(() => listHeading.current?.focus());
@@ -796,6 +797,7 @@ export function Discovery() {
         </Load>
       </Modal>
     </>}
+    </div>
   </Page>;
 }
 

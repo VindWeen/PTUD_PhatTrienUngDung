@@ -135,7 +135,7 @@ export function Cv({ embedded = false }) {
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Cột trái (7 cols): Form cấu hình e-Portfolio */}
-        <form className={"lg:col-span-7 soft-card p-6 space-y-5 lg:block " + (cvView === 'preview' ? 'hidden' : '')} onSubmit={event => { event.preventDefault(); if (Boolean(form.isPublic) !== Boolean(publishedCv?.isPublic)) { setError(null); setConfirmVisibility(true); } else save(); }}>
+        <form data-tour="cv-config" className={"lg:col-span-7 soft-card p-6 space-y-5 lg:block " + (cvView === 'preview' ? 'hidden' : '')} onSubmit={event => { event.preventDefault(); if (Boolean(form.isPublic) !== Boolean(publishedCv?.isPublic)) { setError(null); setConfirmVisibility(true); } else save(); }}>
           <div>
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 mb-1">
               Cấu hình e-Portfolio (Hồ sơ thành tích số)
@@ -309,7 +309,7 @@ export function Cv({ embedded = false }) {
           </div>
 
           {/* Action buttons */}
-          <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div data-tour="cv-actions" className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button className={button} disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu cấu hình'}</button>
             {form.profileId && (
               <button
@@ -411,7 +411,7 @@ function CvLivePreview({ form, achievements }) {
   const chosen = achievements.filter(item => (form.selectedAchievementIds || []).map(String).includes(String(item.id)));
 
   return (
-    <aside className="cv-preview">
+    <aside className="cv-preview" data-tour="cv-preview">
       <div className="cv-preview-heading">
         <div>
           <h2>Xem trước e-Portfolio</h2>

@@ -194,7 +194,7 @@ export function Goals() {
   }
 
   const addButton = (
-    <button type="button" className={button} onClick={() => { setError(null); setShowForm(true); }}>
+    <button type="button" data-tour="goals-add" className={button} onClick={() => { setError(null); setShowForm(true); }}>
       <Plus size={16} aria-hidden="true" />
       <span>Tạo mục tiêu mới</span>
     </button>
@@ -205,7 +205,7 @@ export function Goals() {
       <ErrorMessage error={error} />
       {notice && <p role="status" className="vault-meta">{notice}</p>}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4" aria-label="Bộ lọc mục tiêu">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4" aria-label="Bộ lọc mục tiêu" data-tour="goals-filters">
         <div className="flex flex-wrap items-center gap-1.5">
           {filterTabs.map(tab => {
             const active = filter === tab.key;
@@ -246,7 +246,7 @@ export function Goals() {
         </div>
       </div>
 
-      <section className={panel}>
+      <section className={panel} data-tour="goals-list">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Danh sách mục tiêu cá nhân</h2>

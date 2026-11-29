@@ -64,6 +64,7 @@ export default function Sidebar() {
     {/* Desktop Floating Capsule Dock Sidebar */}
     <aside 
       aria-label="Điều hướng desktop" 
+      data-tour="nav-sidebar"
       className="hidden lg:flex fixed top-4 bottom-4 left-4 w-[242px] overflow-hidden bg-[#0f2347] dark:bg-[#0f172a] rounded-2xl shadow-md flex-col items-start p-3.5 z-30 text-white border border-white/5"
     >
       {/* Brand Header */}
@@ -113,7 +114,7 @@ export default function Sidebar() {
     </aside>
 
     {/* Mobile Bottom Navigation */}
-    <nav aria-label="Menu di động" className="lg:hidden fixed bottom-0 left-0 right-0 bg-[#0f2347]/95 dark:bg-[#0f172a]/95 backdrop-blur-md border-t border-white/10 flex items-center gap-1 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-40 shadow-2xl text-white">
+    <nav aria-label="Menu di động" data-tour="nav-mobile" className="lg:hidden fixed bottom-0 left-0 right-0 bg-[#0f2347]/95 dark:bg-[#0f172a]/95 backdrop-blur-md border-t border-white/10 flex items-center gap-1 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-40 shadow-2xl text-white">
       {primaryItems.map(navLinkMobile)}
       <button 
         ref={moreButton} 

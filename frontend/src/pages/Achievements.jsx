@@ -11,6 +11,7 @@ import { useLoad } from '../hooks/useLoad';
 import { Page } from '../components/common/VaultPage';
 import { ErrorMessage, Field, Empty, Load, DateText } from '../components/common/VaultPrimitives';
 import { input, button, secondary, panel } from '../components/common/vaultStyles';
+import { DRAWER_TOURS } from '../tour/tourSteps';
 
 /* =====================================================================
    Trang Kho thành tích (Achievements Hub - Pagination, Icons, Attribute Form)
@@ -346,7 +347,7 @@ export function Achievements() {
         <BarChart3 size={16} className="text-brand-600 dark:text-blue-400" />
         <span>Thống kê & Báo cáo</span>
       </Link>
-      <button type="button" className={button + ' min-h-11'} onClick={() => begin()}>
+      <button type="button" data-tour="achievements-add" className={button + ' min-h-11'} onClick={() => begin()}>
         <Plus size={16} aria-hidden="true" />
         <span>Thêm thành tích</span>
       </button>
@@ -401,7 +402,7 @@ export function Achievements() {
         }}>Hoàn tác</button>}
       </div>}
       <section className={panel}>
-        <div className="vault-list-heading flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div data-tour="achievements-tabs" className="vault-list-heading flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
           <VaultTabs
             items={[
               ["all", `Tất cả thành tích (${state.data?.total ?? 0})`],
@@ -413,7 +414,7 @@ export function Achievements() {
         </div>
 
         {/* Toolbar bộ lọc */}
-        <div className="vault-toolbar mt-4">
+        <div className="vault-toolbar mt-4" data-tour="achievements-toolbar">
           <Field label="Tìm thành tích">
             <input
               type="search"
@@ -465,6 +466,7 @@ export function Achievements() {
           }}>Xóa bộ lọc</button>}
         </div>}
 
+        <div data-tour="achievements-list">
         <Load state={source}>
           {!filteredRows.length ? (
             <Empty action={tab === 'all' && !array(state.data).length ? (
@@ -595,15 +597,17 @@ export function Achievements() {
             </>
           )}
         </Load>
+        </div>
       </section>
 
       <Modal drawer open={showForm || !!achievementDetail} onClose={closeDrawer}
+        drawerTourSteps={showForm ? DRAWER_TOURS['achievement-drawer'] : undefined}
         title={showForm ? (editing ? 'Sửa thành tích' : 'Thêm thành tích mới') : displayAchievementTitle(achievementDetail?.title)}>
         <ErrorMessage error={drawerError} />
         {showForm ? <form onSubmit={save} className="space-y-4">
           {addContext && !editing && <p className="vault-meta">Bổ sung cho tiêu chí: <strong>{addContext}</strong></p>}
           {editing && evidenceArea}
-          <section className="achievement-section">
+          <section className="achievement-section" data-tour="drawer-ach-ai">
             <h3 className="font-semibold">Nhập nhanh từ minh chứng</h3>
             {!attachedFile ? <AchievementDrop prominent multiple={!editing} label={editing ? 'Kéo thả hoặc chọn tài liệu để AI đọc' : 'Kéo thả hoặc chọn 1 hay nhiều tệp để AI đọc'} disabled={blocked} onFile={attach} onFiles={startBatchUpload} /> :
               <div className="achievement-inline-review">
@@ -660,7 +664,7 @@ export function Achievements() {
             <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs text-brand-700 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-200">
               <strong>Mẹo nhập nhanh để đối chiếu quy chế:</strong> Chọn đúng <strong>Loại thành tích</strong> (ví dụ: Bài báo khoa học, Giảng dạy, Giải thưởng) để hệ thống hiện đúng các ô như <em>Số tiết</em>, <em>Số giờ</em>, <em>% đóng góp</em>. Nếu có file minh chứng, hãy tải lên ở khung trên để AI tự điền sẵn.
             </div>
-            <section className="achievement-section">
+            <section className="achievement-section" data-tour="drawer-ach-basic">
               <h3 className="font-semibold">Thông tin cơ bản</h3>
               <Field label={aiLabel('title', 'Tên thành tích *')}><input required maxLength={300} className={input} value={form.title} onChange={event => edit('title', event.target.value)} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -676,7 +680,7 @@ export function Achievements() {
               <Field label="Mô tả chi tiết"><textarea className={input} rows={3} maxLength={20000} value={form.description} onChange={event => edit('description', event.target.value)} /></Field>
             </section>
 
-            <section className="achievement-section">
+            <section className="achievement-section" data-tour="drawer-ach-details">
               <div><h3 className="font-semibold">Thông tin chi tiết bổ sung</h3><p className="vault-meta">Dùng để đối chiếu quy chế và theo dõi mục tiêu.</p></div>
               {dynamicFields.length > 0 && <div className="grid gap-3 sm:grid-cols-2">{dynamicFields.map(key => <div key={key}>{detailField(key)}</div>)}</div>}
               {customKeys.map(key => <div key={key} className="achievement-detail-row">
@@ -698,7 +702,7 @@ export function Achievements() {
             </section>
           </fieldset>
 
-          <div className="achievement-form-actions">
+          <div className="achievement-form-actions" data-tour="drawer-ach-actions">
             {!!proposal.length && <p className="text-xs font-medium text-amber-700 dark:text-amber-300 w-full text-right">Hãy bấm “Áp dụng đề xuất” hoặc “Giữ dữ liệu hiện tại” ở mục kiểm tra AI phía trên trước khi lưu.</p>}
             <button type="button" className={secondary} disabled={blocked} onClick={() => {
               if (editing) { setShowForm(false); setPreview(null); setDrawerError(null); } else closeDrawer();
