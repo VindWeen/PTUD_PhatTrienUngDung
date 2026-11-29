@@ -98,18 +98,121 @@ const LEGACY_MAP = {
   Minimalist: 'sky-clean',
 };
 
+export const DEFAULT_CUSTOM_CONFIG = {
+  columns: 2,
+  sidebarPosition: 'left',
+  pageBg: '#ffffff',
+  sidebarBg: '#2f3d4c',
+  sidebarDark: true,
+  accentColor: '#2563eb',
+  fontFamily: 'sans',
+  headerStyle: 'sidebar',
+  headingStyle: 'underline',
+  avatarShape: 'circle',
+  skillStyle: 'bullets',
+  layoutVariant: 'classic',
+  columnRatio: '35-65',
+  experienceStyle: 'standard',
+  contactStyle: 'list',
+  defaultLayout: {
+    left: ['education', 'skills', 'languages'],
+    right: ['objective', 'experience', 'certificates', 'achievements', 'hobbies'],
+    hidden: [],
+  },
+};
+
+export function normalizeCustomConfig(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  if (src.mode === 'html') {
+    return {
+      mode: 'html',
+      html: String(src.html || ''),
+      css: String(src.css || ''),
+    };
+  }
+  const columns = Number(src.columns) === 1 ? 1 : 2;
+  const rawLayout = src.defaultLayout && typeof src.defaultLayout === 'object' ? src.defaultLayout : DEFAULT_CUSTOM_CONFIG.defaultLayout;
+  const seen = new Set();
+  const pick = (arr) => (Array.isArray(arr) ? arr : []).filter(id => CV_SECTIONS[id] && !seen.has(id) && seen.add(id));
+  let left = pick(rawLayout.left);
+  let right = pick(rawLayout.right);
+  const hidden = pick(rawLayout.hidden);
+  if (columns === 1 && left.length) {
+    right = [...left, ...right];
+    left = [];
+  }
+  for (const id of ALL_SECTION_IDS) {
+    if (!seen.has(id)) {
+      if (columns === 2 && DEFAULT_CUSTOM_CONFIG.defaultLayout.left.includes(id)) left.push(id);
+      else right.push(id);
+    }
+  }
+  return {
+    columns,
+    sidebarPosition: src.sidebarPosition === 'right' ? 'right' : 'left',
+    pageBg: /^#[0-9a-fA-F]{6}$/.test(String(src.pageBg || '')) ? src.pageBg : '#ffffff',
+    sidebarBg: /^#[0-9a-fA-F]{6}$/.test(String(src.sidebarBg || '')) ? src.sidebarBg : '#2f3d4c',
+    sidebarDark: typeof src.sidebarDark === 'boolean' ? src.sidebarDark : true,
+    accentColor: /^#[0-9a-fA-F]{6}$/.test(String(src.accentColor || '')) ? src.accentColor : '#2563eb',
+    fontFamily: src.fontFamily === 'serif' ? 'serif' : 'sans',
+    headerStyle: ['sidebar', 'split', 'banner'].includes(src.headerStyle) ? src.headerStyle : (columns === 1 ? 'split' : 'sidebar'),
+    headingStyle: ['underline', 'pill', 'ribbon', 'left-bar', 'clean'].includes(src.headingStyle) ? src.headingStyle : 'underline',
+    avatarShape: ['circle', 'rounded', 'rect', 'oval'].includes(src.avatarShape) ? src.avatarShape : 'circle',
+    skillStyle: ['bullets', 'bars', 'stars', 'tags'].includes(src.skillStyle) ? src.skillStyle : 'bullets',
+    layoutVariant: ['classic', 'contact-bar', 'floating-card', 'centered-split'].includes(src.layoutVariant) ? src.layoutVariant : 'classic',
+    columnRatio: ['35-65', '50-50', '65-35'].includes(src.columnRatio) ? src.columnRatio : '35-65',
+    experienceStyle: ['standard', 'timeline-solid', 'timeline-badge'].includes(src.experienceStyle) ? src.experienceStyle : 'standard',
+    contactStyle: ['list', 'icon-circles'].includes(src.contactStyle) ? src.contactStyle : 'list',
+    defaultLayout: { left, right, hidden },
+  };
+}
+
 export function normalizeTemplateId(templateId) {
-  const mapped = LEGACY_MAP[templateId] || templateId;
-  return CV_TEMPLATES.some(t => t.id === mapped) ? mapped : 'olive-classic';
+  const str = String(templateId || '').trim();
+  const mapped = LEGACY_MAP[str] || str;
+  if (CV_TEMPLATES.some(t => t.id === mapped)) return mapped;
+  if (/^custom-[a-f0-9-]{4,40}$/.test(mapped)) return mapped;
+  return 'olive-classic';
 }
 
-export function getTemplateMeta(templateId) {
+export function getTemplateMeta(templateId, customConfig = null, customName = 'Mẫu CV tùy chỉnh') {
   const id = normalizeTemplateId(templateId);
-  return CV_TEMPLATES.find(t => t.id === id) || CV_TEMPLATES[0];
+  const builtIn = CV_TEMPLATES.find(t => t.id === id);
+  if (builtIn) return builtIn;
+  if (id.startsWith('custom-') || customConfig) {
+    const cfg = normalizeCustomConfig(customConfig || {});
+    if (cfg.mode === 'html') {
+      return {
+        id,
+        name: customName,
+        subtitle: 'Theo ảnh mẫu',
+        columns: 1,
+        accent: '#2563eb',
+        sidebarBg: '#ffffff',
+        isCustom: true,
+        mode: 'html',
+        config: cfg,
+        defaultLayout: DEFAULT_CUSTOM_CONFIG.defaultLayout,
+      };
+    }
+    return {
+      id,
+      name: customName,
+      subtitle: `${cfg.columns} cột · Mẫu tùy chỉnh`,
+      columns: cfg.columns,
+      accent: cfg.accentColor,
+      sidebarBg: cfg.sidebarBg,
+      isCustom: true,
+      mode: 'standard',
+      config: cfg,
+      defaultLayout: cfg.defaultLayout,
+    };
+  }
+  return CV_TEMPLATES[0];
 }
 
-export function cloneDefaultLayout(templateId) {
-  const meta = getTemplateMeta(templateId);
+export function cloneDefaultLayout(templateId, customConfig = null) {
+  const meta = getTemplateMeta(templateId, customConfig);
   return {
     left: [...meta.defaultLayout.left],
     right: [...meta.defaultLayout.right],
@@ -117,10 +220,10 @@ export function cloneDefaultLayout(templateId) {
   };
 }
 
-export function resolveLayout(templateId, savedLayout) {
-  const meta = getTemplateMeta(templateId);
+export function resolveLayout(templateId, savedLayout, customConfig = null) {
+  const meta = getTemplateMeta(templateId, customConfig);
   if (!savedLayout || (!Array.isArray(savedLayout.left) && !Array.isArray(savedLayout.right))) {
-    return cloneDefaultLayout(meta.id);
+    return cloneDefaultLayout(meta.id, customConfig);
   }
   const seen = new Set();
   const clean = (arr) =>

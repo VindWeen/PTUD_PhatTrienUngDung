@@ -11,17 +11,20 @@ import {
   Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   Printer,
   QrCode,
   RotateCcw,
   Save,
   Share2,
   Sparkles,
+  Trash2,
   UserRound,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/common/VaultDialog';
 import CvDocument from '../components/cv/CvDocument';
+import CustomTemplateModal from '../components/cv/CustomTemplateModal';
 import {
   CV_SECTIONS,
   CV_TEMPLATES,
@@ -43,12 +46,15 @@ export function Cv({ embedded = false }) {
   const { user, refreshUser } = useAuth();
   const cvState = useLoad('/me/cv');
   const profileState = useLoad('/me/profile');
+  const templatesState = useLoad('/cv/templates');
   const achievements = useCollection('/achievements');
 
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState('templates');
   const [fullscreen, setFullscreen] = useState(false);
   const [zoom, setZoom] = useState(0.9);
+  const [customTemplates, setCustomTemplates] = useState([]);
+  const [showCustomModal, setShowCustomModal] = useState(false);
 
   const [form, setForm] = useState({
     slug: '',
@@ -167,25 +173,35 @@ export function Cv({ embedded = false }) {
     }
   };
 
-  function handleSelectTemplate(nextTemplateId) {
+  useEffect(() => {
+    if (Array.isArray(templatesState.data)) {
+      setCustomTemplates(templatesState.data.filter(t => t.isCustom));
+    }
+  }, [templatesState.data]);
+
+  const activeCustomTemplate = customTemplates.find(t => t.id === form.templateId) || null;
+  const activeCustomConfig = activeCustomTemplate?.config || (cvState.data?.templateId === form.templateId ? cvState.data?.customTemplateConfig : null);
+
+  function handleSelectTemplate(nextTemplateId, overrideConfig = null) {
     const id = normalizeTemplateId(nextTemplateId);
+    const customCfg = overrideConfig || customTemplates.find(t => t.id === id)?.config || null;
     setForm(old => ({
       ...old,
       templateId: id,
-      layout: cloneDefaultLayout(id),
+      layout: cloneDefaultLayout(id, customCfg),
     }));
   }
 
   function handleResetLayout() {
     setForm(old => ({
       ...old,
-      layout: cloneDefaultLayout(old.templateId),
+      layout: cloneDefaultLayout(old.templateId, activeCustomConfig),
     }));
   }
 
   function restoreHiddenSection(sectionId) {
-    const meta = getTemplateMeta(form.templateId);
-    const current = resolveLayout(form.templateId, form.layout);
+    const meta = getTemplateMeta(form.templateId, activeCustomConfig);
+    const current = resolveLayout(form.templateId, form.layout, activeCustomConfig);
     const targetZone = meta.columns === 2 && meta.defaultLayout.left.includes(sectionId) ? 'left' : 'right';
     setForm(old => ({
       ...old,
@@ -198,7 +214,7 @@ export function Cv({ embedded = false }) {
   }
 
   function hideActiveSection(zone, sectionId) {
-    const current = resolveLayout(form.templateId, form.layout);
+    const current = resolveLayout(form.templateId, form.layout, activeCustomConfig);
     setForm(old => ({
       ...old,
       layout: {
@@ -207,6 +223,17 @@ export function Cv({ embedded = false }) {
         hidden: [...current.hidden, sectionId],
       },
     }));
+  }
+
+  async function handleDeleteCustomTemplate(code, e) {
+    e.stopPropagation();
+    try {
+      await api(`/cv/templates/${encodeURIComponent(code)}`, 'DELETE');
+      setCustomTemplates(prev => prev.filter(t => t.id !== code));
+      if (form.templateId === code) handleSelectTemplate('olive-classic');
+    } catch (err) {
+      setError(err);
+    }
   }
 
   async function saveAll() {
@@ -283,8 +310,8 @@ export function Cv({ embedded = false }) {
     ? { className: 'vault-cv-wrapper' }
     : { title: 'CV cá nhân', description: 'Thiết kế, kéo thả bố cục và xuất bản CV chuyên nghiệp.' };
 
-  const currentTemplate = getTemplateMeta(form.templateId);
-  const currentLayout = resolveLayout(form.templateId, form.layout);
+  const currentTemplate = getTemplateMeta(form.templateId, activeCustomConfig, activeCustomTemplate?.name);
+  const currentLayout = resolveLayout(form.templateId, form.layout, activeCustomConfig);
 
   const studioClass = fullscreen
     ? 'fixed inset-0 z-50 flex flex-col bg-slate-100 dark:bg-slate-950'
@@ -410,23 +437,51 @@ export function Cv({ embedded = false }) {
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
                 {drawerTab === 'templates' && (
                   <div className="space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomModal(true)}
+                      className="w-full rounded-xl border border-dashed border-brand-500 bg-blue-50/60 dark:bg-blue-950/30 hover:bg-blue-100/70 dark:hover:bg-blue-950/50 p-2.5 text-xs font-bold text-brand-700 dark:text-blue-200 flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Plus size={14} /> Thêm mẫu từ Ảnh / PDF (AI)
+                    </button>
                     <p className="text-xs text-slate-500">
-                      Chọn 1 trong 6 mẫu thiết kế sẵn. Thông tin cá nhân của bạn sẽ tự động xếp vào mẫu và vẫn kéo thả tùy chỉnh được.
+                      Chọn 1 trong 6 mẫu có sẵn hoặc mẫu bạn tự tạo. Thông tin cá nhân sẽ tự động xếp vào mẫu và kéo thả tùy chỉnh được.
                     </p>
                     <div className="grid grid-cols-2 gap-2.5">
-                      {CV_TEMPLATES.map(tpl => {
+                      {[...CV_TEMPLATES, ...customTemplates.map(t => ({
+                        id: t.id,
+                        name: t.name,
+                        subtitle: t.mode === 'html' ? 'Theo ảnh mẫu · Mẫu của bạn' : `${t.config?.columns || 2} cột · Mẫu của bạn`,
+                        columns: t.mode === 'html' ? 1 : (t.config?.columns || 2),
+                        accent: t.mode === 'html' ? '#7c3aed' : (t.config?.accentColor || '#2563eb'),
+                        sidebarBg: t.config?.sidebarBg || '#2f3d4c',
+                        isCustom: true,
+                        mode: t.mode || 'standard',
+                      }))].map(tpl => {
                         const active = form.templateId === tpl.id;
                         return (
                           <button
                             key={tpl.id}
                             type="button"
                             onClick={() => handleSelectTemplate(tpl.id)}
-                            className={`rounded-xl border p-2.5 text-left transition-all ${
+                            className={`relative group rounded-xl border p-2.5 text-left transition-all ${
                               active
                                 ? 'border-brand-600 bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-brand-600'
                                 : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 bg-white dark:bg-slate-800'
                             }`}
                           >
+                            {tpl.isCustom && (
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={e => handleDeleteCustomTemplate(tpl.id, e)}
+                                onKeyDown={e => { if (e.key === 'Enter') handleDeleteCustomTemplate(tpl.id, e); }}
+                                className="opacity-0 group-hover:opacity-100 transition-opacity absolute top-1.5 right-1.5 p-1 rounded-lg bg-white/90 text-rose-500 hover:text-rose-700 shadow-xs"
+                                title="Xóa mẫu này"
+                              >
+                                <Trash2 size={12} />
+                              </span>
+                            )}
                             {/* Mini thumbnail mockup */}
                             <div className="h-16 rounded-lg border border-slate-200 overflow-hidden mb-2 flex bg-white">
                               {tpl.columns === 2 ? (
@@ -469,6 +524,14 @@ export function Cv({ embedded = false }) {
                 )}
 
                 {drawerTab === 'layout' && (
+                  activeCustomConfig?.mode === 'html' ? (
+                    <div className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/70 dark:bg-violet-950/30 p-3.5 text-xs text-violet-800 dark:text-violet-200 space-y-1.5">
+                      <p className="font-bold">Mẫu này dùng bố cục cố định theo ảnh gốc</p>
+                      <p className="leading-relaxed">
+                        Để giữ đúng hình khối như mẫu bạn đã tải lên, bố cục các mục sẽ được giữ nguyên. Bạn vẫn có thể sửa nội dung ở tab <strong>Thông tin</strong> và CV sẽ tự cập nhật.
+                      </p>
+                    </div>
+                  ) : (
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <p className="text-xs text-slate-500">
@@ -533,6 +596,7 @@ export function Cv({ embedded = false }) {
                       </div>
                     )}
                   </div>
+                  )
                 )}
 
                 {drawerTab === 'content' && (
@@ -693,6 +757,7 @@ export function Cv({ embedded = false }) {
                 headline={form.headline || profileDraft.headline || 'Chức danh / Vị trí ứng tuyển'}
                 bio={attributes.objective || form.bio}
                 templateId={form.templateId}
+                customTemplateConfig={activeCustomConfig}
                 email={form.showEmail ? user?.email : ''}
                 phone={form.showPhone ? profileDraft.phone : ''}
                 birthDate={form.showBirthDate ? profileDraft.birthDate : ''}
@@ -710,6 +775,19 @@ export function Cv({ embedded = false }) {
           </div>
         </div>
       </div>
+
+      {/* Modal Tạo mẫu CV từ Ảnh / PDF (AI) */}
+      <CustomTemplateModal
+        open={showCustomModal}
+        onClose={() => setShowCustomModal(false)}
+        onCreated={created => {
+          if (created?.id) {
+            setCustomTemplates(prev => [created, ...prev]);
+            handleSelectTemplate(created.id, created.config);
+            setMessage(`Đã tạo và áp dụng mẫu "${created.name}".`);
+          }
+        }}
+      />
 
       {/* Modal Cấu hình chia sẻ & Link công khai */}
       <Modal open={showShareModal} onClose={() => setShowShareModal(false)} title="Chia sẻ & Hiển thị CV công khai">

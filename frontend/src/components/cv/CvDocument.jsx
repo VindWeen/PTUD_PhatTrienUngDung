@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { CV_SECTIONS, getTemplateMeta, resolveLayout } from './cvTemplates';
 import { getAvatarUrl, normalizeProfileAttributes } from '../../utils/profileData';
+import { renderAiHtmlTemplate } from '../../utils/renderAiHtmlTemplate';
 
 function initials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -59,6 +60,7 @@ export default function CvDocument({
   headline = '',
   bio = '',
   templateId = 'olive-classic',
+  customTemplateConfig = null,
   email = '',
   phone = '',
   birthDate = '',
@@ -75,8 +77,8 @@ export default function CvDocument({
   const [dragInfo, setDragInfo] = useState(null);
   const [dropTarget, setDropTarget] = useState(null);
 
-  const template = getTemplateMeta(templateId);
-  const layout = resolveLayout(template.id, rawLayout);
+  const template = getTemplateMeta(templateId, customTemplateConfig);
+  const layout = resolveLayout(template.id, rawLayout, customTemplateConfig);
   const attrs = normalizeProfileAttributes(profileAttributes);
 
   const objective = attrs.objective || bio || '';
@@ -170,7 +172,7 @@ export default function CvDocument({
   }
 
   function renderSectionBody(sectionId, zone) {
-    const isDarkZone = template.id === 'olive-classic' && zone === 'left';
+    const isDarkZone = (template.id === 'olive-classic' && zone === 'left') || (template.isCustom && zone === 'left' && template.config?.sidebarDark);
     const textMain = isDarkZone ? 'text-white/95' : 'text-slate-800';
     const textMuted = isDarkZone ? 'text-white/75' : 'text-slate-600';
     const textSub = isDarkZone ? 'text-white/85' : 'text-slate-700';
@@ -239,8 +241,39 @@ export default function CvDocument({
         );
       }
 
+      if (template.isCustom && template.config?.experienceStyle === 'timeline-badge') {
+        const badgeColor = template.config?.accentColor || '#334155';
+        return (
+          <div className="space-y-4">
+            {experiences.map((exp, idx) => (
+              <div key={exp.id || idx} className="relative pl-4 border-l-2 border-dashed border-slate-300">
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  {exp.period && (
+                    <span className="px-2 py-0.5 rounded text-[10.5px] font-bold text-white shrink-0" style={{ backgroundColor: badgeColor }}>
+                      {exp.period}
+                    </span>
+                  )}
+                  <p className={`text-[13px] font-bold ${textMain}`}>{exp.role || exp.organization}</p>
+                </div>
+                {exp.organization && exp.role && (
+                  <p className={`text-[12px] font-medium ${textMuted}`}>{exp.organization}</p>
+                )}
+                {exp.description && (
+                  <ul className={`mt-1 space-y-0.5 text-[11.5px] list-disc pl-4 leading-relaxed ${textSub}`}>
+                    {splitBullets(exp.description).map((line, i) => (
+                      <li key={i}>{line.replace(/^[•\-*]\s*/, '')}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      const isSolidTimeline = (template.id === 'executive-slate' && zone === 'right') || (template.isCustom && template.config?.experienceStyle === 'timeline-solid');
       return (
-        <div className={template.id === 'executive-slate' && zone === 'right' ? 'border-l border-slate-300 pl-4 space-y-4' : 'space-y-4'}>
+        <div className={isSolidTimeline ? 'border-l-2 border-slate-300 pl-4 space-y-4' : 'space-y-4'}>
           {experiences.map((exp, idx) => (
             <div key={exp.id || idx} className="relative">
               <div className="flex items-start justify-between gap-3">
@@ -310,6 +343,61 @@ export default function CvDocument({
     }
 
     if (sectionId === 'skills') {
+      if (template.isCustom) {
+        const style = template.config?.skillStyle || 'bullets';
+        const accent = template.config?.accentColor || '#2563eb';
+        if (style === 'bars') {
+          return (
+            <div className="space-y-2">
+              {skills.map((sk, idx) => (
+                <div key={sk.id || idx} className="space-y-1">
+                  <div className={`flex justify-between text-[11.5px] font-medium ${textSub}`}>
+                    <span>{sk.name}</span>
+                    <span>{(sk.level || 4) * 20}%</span>
+                  </div>
+                  <div className={`h-1.5 w-full rounded-full overflow-hidden ${isDarkZone ? 'bg-white/20' : 'bg-slate-200'}`}>
+                    <div className="h-full rounded-full" style={{ width: `${(sk.level || 4) * 20}%`, backgroundColor: isDarkZone ? '#ffffff' : accent }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        }
+        if (style === 'stars') {
+          return (
+            <ul className="space-y-1.5 text-[12px]">
+              {skills.map((sk, idx) => (
+                <li key={sk.id || idx} className={`flex items-center justify-between gap-2 ${textSub}`}>
+                  <span>• {sk.name}</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0" style={{ color: isDarkZone ? '#ffffff' : accent }}>
+                    {sk.level || 4} <Star size={11} style={{ fill: isDarkZone ? '#ffffff' : accent, color: isDarkZone ? '#ffffff' : accent }} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        if (style === 'tags') {
+          return (
+            <div className="flex flex-wrap gap-1.5">
+              {skills.map((sk, idx) => (
+                <span
+                  key={sk.id || idx}
+                  className="px-2.5 py-0.5 rounded-full text-[11px] font-medium border"
+                  style={{
+                    borderColor: isDarkZone ? 'rgba(255,255,255,0.35)' : accent,
+                    color: isDarkZone ? '#ffffff' : accent,
+                    backgroundColor: isDarkZone ? 'rgba(255,255,255,0.1)' : `${accent}12`,
+                  }}
+                >
+                  {sk.name}
+                </span>
+              ))}
+            </div>
+          );
+        }
+      }
+
       if (template.id === 'creative-grid') {
         return (
           <div className="grid grid-cols-2 gap-x-8 gap-y-3">
@@ -416,6 +504,66 @@ export default function CvDocument({
   function renderSectionHeading(sectionId, zone) {
     const title = CV_SECTIONS[sectionId]?.label || sectionId;
     const isLeft = zone === 'left';
+
+    if (template.isCustom) {
+      const cfg = template.config;
+      const accent = cfg.accentColor || '#2563eb';
+      const darkLeft = isLeft && cfg.sidebarDark;
+
+      if (cfg.headingStyle === 'pill') {
+        return (
+          <div className="flex items-center gap-2 mb-2.5">
+            <span
+              className="inline-block px-3.5 py-1 rounded-full text-white text-[12px] font-bold"
+              style={{ backgroundColor: darkLeft ? 'rgba(255,255,255,0.2)' : accent }}
+            >
+              {title}
+            </span>
+            <div className="flex-1 h-px" style={{ backgroundColor: darkLeft ? 'rgba(255,255,255,0.25)' : `${accent}55` }} />
+          </div>
+        );
+      }
+      if (cfg.headingStyle === 'ribbon') {
+        return (
+          <div className="mb-2.5 -mx-2">
+            <div
+              className="px-3 py-1 text-[12.5px] font-bold text-white uppercase tracking-wide"
+              style={{ backgroundColor: darkLeft ? 'rgba(255,255,255,0.18)' : accent }}
+            >
+              {title}
+            </div>
+          </div>
+        );
+      }
+      if (cfg.headingStyle === 'left-bar') {
+        return (
+          <h3
+            className={`text-[13.5px] font-extrabold uppercase tracking-wider pl-2.5 border-l-4 mb-2.5 ${darkLeft ? 'text-white' : 'text-slate-900'}`}
+            style={{ borderColor: darkLeft ? '#ffffff' : accent }}
+          >
+            {title}
+          </h3>
+        );
+      }
+      if (cfg.headingStyle === 'clean') {
+        return (
+          <h3
+            className="text-[13.5px] font-extrabold uppercase tracking-wider mb-2.5"
+            style={{ color: darkLeft ? '#ffffff' : accent }}
+          >
+            {title}
+          </h3>
+        );
+      }
+      return (
+        <h3
+          className={`text-[13.5px] font-extrabold uppercase tracking-wider pb-1 border-b mb-2.5 ${darkLeft ? 'text-white border-white/30' : 'text-slate-900'}`}
+          style={!darkLeft ? { borderColor: accent, color: accent } : undefined}
+        >
+          {title}
+        </h3>
+      );
+    }
 
     if (template.id === 'olive-classic') {
       if (isLeft) {
@@ -580,6 +728,293 @@ export default function CvDocument({
           </div>
         )}
       </div>
+    );
+  }
+
+  // ==================== DYNAMIC CUSTOM TEMPLATE (MODE 2: AI HTML/CSS & MODE 1: STRUCTURED VARIANTS) ====================
+  if (template.isCustom && template.config) {
+    if (template.config.mode === 'html') {
+      const { safeHtml, safeCss } = renderAiHtmlTemplate({
+        html: template.config.html,
+        css: template.config.css,
+        data: {
+          fullName,
+          headline,
+          avatarUrl,
+          initialsText: initials(fullName),
+          contactItems,
+          objective,
+          experiences,
+          educations,
+          skills,
+          languages,
+          certificates,
+          achievements: sortedAchievements,
+          hobbies,
+          formatYear,
+        },
+      });
+      return (
+        <article className="cv-print-sheet cv-root w-[794px] min-h-[1123px] bg-white text-slate-900 shadow-lg print:shadow-none overflow-hidden">
+          {safeCss && <style>{safeCss}</style>}
+          <div className="w-full min-h-[1123px]" dangerouslySetInnerHTML={{ __html: safeHtml }} />
+        </article>
+      );
+    }
+
+    const cfg = template.config;
+    const fontStyle = cfg.fontFamily === 'serif' ? { fontFamily: "'Noto Serif', Georgia, serif" } : undefined;
+    const avatarShapeCls = {
+      circle: 'rounded-full',
+      rounded: 'rounded-2xl',
+      rect: 'rounded-md',
+      oval: 'rounded-[999px] aspect-[4/5]',
+    }[cfg.avatarShape] || 'rounded-full';
+    const avatarSize = cfg.avatarShape === 'oval' ? 'h-36 w-28' : 'h-32 w-32';
+    const isDarkSidebar = cfg.columns === 2 && cfg.sidebarDark;
+
+    const headerBlock = (
+      <header className="space-y-1">
+        <h1
+          className="text-[28px] font-extrabold leading-tight"
+          style={{ color: cfg.headerStyle === 'banner' ? '#ffffff' : cfg.accentColor }}
+        >
+          {fullName}
+        </h1>
+        {headline && (
+          <p className={`text-[14px] font-medium ${cfg.headerStyle === 'banner' ? 'text-white/90' : 'text-slate-600'}`}>
+            {headline}
+          </p>
+        )}
+      </header>
+    );
+
+    const contactBlock = contactItems.length > 0 && (
+      <div className={`space-y-2 text-[12px] ${isDarkSidebar ? 'text-white/90' : 'text-slate-700'}`}>
+        {contactItems.map(({ key, icon: Icon, text }) => (
+          <p key={key} className="flex items-center gap-2.5">
+            {cfg.contactStyle === 'icon-circles' ? (
+              <span
+                className="h-6 w-6 rounded-full flex items-center justify-center shrink-0 text-white"
+                style={{ backgroundColor: isDarkSidebar ? 'rgba(255,255,255,0.2)' : cfg.accentColor }}
+              >
+                <Icon size={12} />
+              </span>
+            ) : (
+              <Icon size={13} className="shrink-0" style={{ color: isDarkSidebar ? 'rgba(255,255,255,0.8)' : cfg.accentColor }} />
+            )}
+            <span className="break-words">{text}</span>
+          </p>
+        ))}
+      </div>
+    );
+
+    const gridColsClass =
+      cfg.columnRatio === '50-50'
+        ? 'grid-cols-2'
+        : cfg.columnRatio === '65-35' || (cfg.layoutVariant === 'classic' && cfg.sidebarPosition === 'right')
+          ? 'grid-cols-[minmax(0,1fr)_270px]'
+          : 'grid-cols-[270px_minmax(0,1fr)]';
+
+    // Variant: Centered-Split (Centered Avatar + Name on Top + 2 Symmetric Columns with Center Line)
+    if (cfg.layoutVariant === 'centered-split' && cfg.columns === 2) {
+      return (
+        <article
+          className="cv-print-sheet w-[794px] min-h-[1123px] text-slate-900 shadow-lg print:shadow-none flex flex-col overflow-hidden"
+          style={{ backgroundColor: cfg.pageBg, ...fontStyle }}
+        >
+          <div className="px-9 pt-7 pb-5 text-center border-b border-slate-200 relative" style={{ background: `linear-gradient(180deg, ${cfg.sidebarBg}33 0%, transparent 100%)` }}>
+            {renderAvatar(`mx-auto ${avatarSize} overflow-hidden border-[3px] bg-white shadow-xs flex items-center justify-center ${avatarShapeCls}`)}
+            <h1 className="mt-3 text-[24px] font-extrabold uppercase tracking-wide" style={{ color: cfg.accentColor }}>
+              {fullName}
+            </h1>
+            {headline && <p className="mt-0.5 text-[13.5px] font-medium text-slate-600">{headline}</p>}
+          </div>
+
+          <div className={`px-9 py-6 flex-1 grid ${gridColsClass} gap-8`}>
+            <div className="pr-6 border-r border-slate-200 space-y-5">
+              {contactItems.length > 0 && (
+                <section>
+                  <h3 className="text-[13.5px] font-extrabold uppercase tracking-wider pb-1 border-b mb-2.5" style={{ borderColor: cfg.accentColor, color: cfg.accentColor }}>
+                    Thông tin liên hệ
+                  </h3>
+                  {contactBlock}
+                </section>
+              )}
+              {renderZone('left')}
+            </div>
+            <div className="space-y-5">{renderZone('right')}</div>
+          </div>
+        </article>
+      );
+    }
+
+    // Variant: Contact-Bar (Top Header + Full-width Horizontal Contact Strip + 2 Columns Below)
+    if (cfg.layoutVariant === 'contact-bar' && cfg.columns === 2) {
+      return (
+        <article
+          className="cv-print-sheet w-[794px] min-h-[1123px] text-slate-900 shadow-lg print:shadow-none flex flex-col overflow-hidden"
+          style={{ backgroundColor: cfg.pageBg, ...fontStyle }}
+        >
+          <div className="px-9 pt-8 pb-6 flex items-center gap-7">
+            {renderAvatar(`h-40 w-36 shrink-0 overflow-hidden border bg-slate-100 flex items-center justify-center ${avatarShapeCls}`)}
+            <div className="flex-1 min-w-0">
+              <h1 className="text-[32px] font-black uppercase tracking-wide leading-tight" style={{ color: cfg.accentColor }}>
+                {fullName}
+              </h1>
+              {headline && <p className="mt-1 text-[14px] font-bold uppercase tracking-wider text-slate-700">{headline}</p>}
+              {objective && <p className="mt-3 text-[12px] leading-relaxed text-slate-700 whitespace-pre-wrap">{objective}</p>}
+            </div>
+          </div>
+
+          {contactItems.length > 0 && (
+            <div className="px-9 py-3.5 grid grid-cols-3 gap-3 border-y border-black/10" style={{ backgroundColor: cfg.sidebarBg }}>
+              {contactItems.slice(0, 3).map(({ key, label, text }) => (
+                <div key={key} className={`text-[11.5px] ${isDarkSidebar ? 'text-white' : 'text-slate-800'}`}>
+                  <p className="font-bold">{label}</p>
+                  <p className="break-words opacity-85">{text}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className={`px-9 py-7 flex-1 grid ${gridColsClass} gap-8`}>
+            <div>{renderZone('left')}</div>
+            <div>{renderZone('right')}</div>
+          </div>
+
+          {contactItems.length > 3 && (
+            <div className="px-9 py-3 text-[11px] italic text-slate-600 border-t border-black/10 flex flex-wrap gap-x-6 gap-y-1">
+              {contactItems.slice(3).map(({ key, label, text }) => (
+                <span key={key}><strong>{label}:</strong> {text}</span>
+              ))}
+            </div>
+          )}
+        </article>
+      );
+    }
+
+    // Variant: Floating-Card (Soft Top Banner + Overlapping Avatar + Floating Rounded Sidebar Card)
+    if (cfg.layoutVariant === 'floating-card' && cfg.columns === 2) {
+      return (
+        <article
+          className="cv-print-sheet w-[794px] min-h-[1123px] text-slate-900 shadow-lg print:shadow-none flex flex-col overflow-hidden"
+          style={{ backgroundColor: cfg.pageBg, ...fontStyle }}
+        >
+          <div className="relative px-8 pt-6 pb-5 flex items-center gap-6">
+            <div
+              className="absolute right-0 top-5 bottom-5 left-28 rounded-l-full opacity-90"
+              style={{ backgroundColor: cfg.sidebarBg }}
+            />
+            <div className="relative z-10 shrink-0 p-2 rounded-full bg-white shadow-xs">
+              {renderAvatar(`h-32 w-32 overflow-hidden flex items-center justify-center ${avatarShapeCls}`)}
+            </div>
+            <div className="relative z-10 flex-1 min-w-0 pl-2">
+              <h1 className="text-[28px] font-extrabold uppercase tracking-wide leading-tight" style={{ color: isDarkSidebar ? '#ffffff' : cfg.accentColor }}>
+                {fullName}
+              </h1>
+              {headline && (
+                <p className={`mt-1 text-[14px] font-medium ${isDarkSidebar ? 'text-white/85' : 'text-slate-700'}`}>
+                  {headline}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className={`px-7 pb-0 flex-1 grid ${gridColsClass} gap-7`}>
+            <aside
+              className={`rounded-t-[28px] p-6 space-y-5 ${isDarkSidebar ? 'text-white' : 'text-slate-800'}`}
+              style={{ backgroundColor: cfg.sidebarBg }}
+            >
+              {contactBlock}
+              {renderZone('left')}
+            </aside>
+            <div className="py-3 pr-2">{renderZone('right')}</div>
+          </div>
+        </article>
+      );
+    }
+
+    if (cfg.columns === 1) {
+      return (
+        <article
+          className="cv-print-sheet w-[794px] min-h-[1123px] text-slate-900 shadow-lg print:shadow-none flex flex-col overflow-hidden"
+          style={{ backgroundColor: cfg.pageBg, ...fontStyle }}
+        >
+          <div
+            className="px-9 py-7 flex items-center gap-6 border-b"
+            style={{
+              backgroundColor: cfg.headerStyle === 'banner' ? cfg.accentColor : 'transparent',
+              borderColor: cfg.headerStyle === 'banner' ? 'transparent' : '#e2e8f0',
+            }}
+          >
+            {renderAvatar(`${avatarSize} shrink-0 overflow-hidden border-2 bg-slate-100 flex items-center justify-center ${avatarShapeCls}`)}
+            <div className="flex-1 min-w-0">
+              {headerBlock}
+              {contactItems.length > 0 && (
+                <div className={`mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] ${cfg.headerStyle === 'banner' ? 'text-white/90' : 'text-slate-600'}`}>
+                  {contactItems.map(({ key, icon: Icon, text }) => (
+                    <span key={key} className="inline-flex items-center gap-1.5">
+                      <Icon size={12} /> {text}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="p-9 flex-1">{renderZone('right')}</div>
+        </article>
+      );
+    }
+
+    const sidebarNode = (
+      <aside
+        className={`p-6 space-y-5 ${isDarkSidebar ? 'text-white' : 'text-slate-800'}`}
+        style={{ backgroundColor: cfg.sidebarBg }}
+      >
+        {renderAvatar(`mx-auto ${avatarSize} overflow-hidden border-[3px] flex items-center justify-center ${avatarShapeCls}`, 'h-full w-full object-cover', 'text-2xl font-bold')}
+        {cfg.headerStyle === 'sidebar' && (
+          <div className="text-center">
+            <h1 className={`text-[20px] font-bold leading-snug ${isDarkSidebar ? 'text-white' : 'text-slate-900'}`}>{fullName}</h1>
+            {headline && <p className={`mt-1 text-[12.5px] ${isDarkSidebar ? 'text-white/80' : 'text-slate-600'}`}>{headline}</p>}
+          </div>
+        )}
+        {contactBlock}
+        {renderZone('left')}
+      </aside>
+    );
+
+    const mainNode = (
+      <div className="p-8 space-y-6">
+        {cfg.headerStyle !== 'sidebar' && cfg.headerStyle !== 'banner' && headerBlock}
+        {renderZone('right')}
+      </div>
+    );
+
+    return (
+      <article
+        className="cv-print-sheet w-[794px] min-h-[1123px] text-slate-900 shadow-lg print:shadow-none flex flex-col overflow-hidden"
+        style={{ backgroundColor: cfg.pageBg, ...fontStyle }}
+      >
+        {cfg.headerStyle === 'banner' && (
+          <div className="px-8 py-5 text-white shrink-0" style={{ backgroundColor: cfg.accentColor }}>
+            {headerBlock}
+          </div>
+        )}
+        <div className={`flex-1 grid ${gridColsClass}`}>
+          {cfg.sidebarPosition === 'right' ? (
+            <>
+              {mainNode}
+              {sidebarNode}
+            </>
+          ) : (
+            <>
+              {sidebarNode}
+              {mainNode}
+            </>
+          )}
+        </div>
+      </article>
     );
   }
 

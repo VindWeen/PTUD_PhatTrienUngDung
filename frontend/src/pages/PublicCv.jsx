@@ -39,6 +39,7 @@ export function PublicCv() {
               headline={state.data.headline}
               bio={state.data.bio}
               templateId={state.data.templateId}
+              customTemplateConfig={state.data.customTemplateConfig}
               email={state.data.contact?.email}
               phone={state.data.contact?.phone}
               birthDate={state.data.contact?.birthDate}

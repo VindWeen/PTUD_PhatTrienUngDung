@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { authenticate, authorizeOrg, hasGlobalRole } from './access.js';
 import { query, withTransaction, route, ok, id, body, parseJson, insertId, one, pageParams } from './shared.js';
-import { upload, validateFile, writeFile, discardFile, filePath } from './files.js';
-import { extractCertificateInfo } from './vision.js';
+import { upload, validateFile, writeFile, discardFile, filePath, avatarUpload, validateAvatarFile } from './files.js';
+import { extractCertificateInfo, analyzeCvTemplateImage, analyzeCvTemplateHtml, normalizeCustomTemplateConfig, sanitizeAiHtml, sanitizeAiCss } from './vision.js';
 import { syncAchievementLinkedKpis } from './kpiAutoSync.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../utils/errors.js';
 
@@ -34,8 +34,11 @@ const templates = [
 const legacyTemplateMap = { Modern: 'olive-classic', Academic: 'executive-slate', Minimalist: 'sky-clean' };
 const validTemplateIds = new Set(templates.map(t => t.id));
 function normalizeTemplateCode(value) {
-  const mapped = legacyTemplateMap[value] || value;
-  return validTemplateIds.has(mapped) ? mapped : 'olive-classic';
+  const str = String(value || '').trim();
+  const mapped = legacyTemplateMap[str] || str;
+  if (validTemplateIds.has(mapped)) return mapped;
+  if (/^custom-[a-f0-9-]{4,40}$/.test(mapped)) return mapped;
+  return 'olive-classic';
 }
 const reservedSlugs = new Set(['admin','api','auth','system','login','settings','help','root','me','public','export-docx','download','cv','profile','default']);
 const layoutSchema = z.object({
@@ -57,7 +60,7 @@ const cvSchema = z.object({
   layout: layoutSchema.nullable().optional(),
 }).strict();
 async function cvData(owner, cvId = null, isPublic = false) {
-  const stored = (await query(`SELECT TOP(1) c.*,t.code AS template_code FROM app.cvs c LEFT JOIN app.cv_templates t ON t.id=c.template_id WHERE c.owner_user_id=$1 ${cvId ? 'AND c.id=$2' : ''} ORDER BY c.id`, cvId ? [owner, cvId] : [owner])).rows[0];
+  const stored = (await query(`SELECT TOP(1) c.*,t.code AS template_code,t.renderer_key,t.config_schema_json FROM app.cvs c LEFT JOIN app.cv_templates t ON t.id=c.template_id WHERE c.owner_user_id=$1 ${cvId ? 'AND c.id=$2' : ''} ORDER BY c.id`, cvId ? [owner, cvId] : [owner])).rows[0];
   const contact = await one('SELECT u.email,p.full_name,p.phone,p.birth_date,p.headline,p.biography,p.avatar_storage_key,p.attributes_json FROM app.users u LEFT JOIN app.person_profiles p ON p.user_id=u.id WHERE u.id=$1 AND u.account_status=\'ACTIVE\'', [owner]);
   const selected = stored ? (await query(`SELECT a.*,t.name AS type_name FROM app.cv_achievements ca JOIN app.achievements a ON a.id=ca.achievement_id AND a.owner_user_id=ca.owner_user_id LEFT JOIN app.achievement_types t ON t.id=a.achievement_type_id WHERE ca.cv_id=$1 AND a.deleted_at IS NULL ORDER BY ca.sort_order,a.id`, [stored.id])).rows : [];
   const rawSettings = parseJson(stored?.public_contact_settings_json, {});
@@ -74,12 +77,18 @@ async function cvData(owner, cvId = null, isPublic = false) {
   const rawLayout = parseJson(stored?.template_config_json, null);
   const layout = rawLayout && (Array.isArray(rawLayout.left) || Array.isArray(rawLayout.right)) ? rawLayout : null;
   const templateId = normalizeTemplateCode(stored?.template_code);
+  let customTemplateConfig = null;
+  if ((stored?.renderer_key === 'custom-dynamic' || stored?.renderer_key === 'custom-html') && stored?.config_schema_json) {
+    const { ownerUserId: _ignore, ...cfg } = parseJson(stored.config_schema_json, {});
+    customTemplateConfig = cfg;
+  }
   return {
     profileId: stored?.id || null,
     id: stored?.id || null,
     slug: stored?.public_slug || null,
     isPublic: stored?.publication_status === 'PUBLIC',
     templateId,
+    customTemplateConfig,
     headline: content.headline || contact.headline || '',
     bio: stored?.introduction ?? contact.biography ?? '',
     showEmail: settings.email,
@@ -233,14 +242,62 @@ router.delete('/evidence-shares/:id',route(async(req,res)=>{
   const key=id(req.params.id);await one('SELECT id FROM app.evidence_shares WHERE id=$1 AND owner_user_id=$2',[key,req.user.userId]);await query('UPDATE app.evidence_shares SET revoked_at=SYSUTCDATETIME() WHERE id=$1 AND owner_user_id=$2',[key,req.user.userId]);return ok(res,{id:key});
 }));
 
-router.get('/cv/templates',route(async(req,res)=>ok(res,templates)));
+router.get('/cv/templates',route(async(req,res)=>{
+  const customRows=(await query("SELECT code,name,renderer_key,config_schema_json FROM app.cv_templates WHERE renderer_key IN ('custom-dynamic','custom-html') AND is_active=1 AND JSON_VALUE(config_schema_json,'$.ownerUserId')=CAST($1 AS nvarchar(30)) ORDER BY id DESC",[req.user.userId])).rows;
+  const customTemplates=customRows.map(r=>{
+    const {ownerUserId:_ignore,...cfg}=parseJson(r.config_schema_json,{});
+    if(r.renderer_key==='custom-html'){
+      return {id:r.code,code:r.code,name:r.name,isCustom:true,mode:'html',config:{mode:'html',html:sanitizeAiHtml(cfg.html||''),css:sanitizeAiCss(cfg.css||'')}};
+    }
+    return {id:r.code,code:r.code,name:r.name,isCustom:true,mode:'standard',config:normalizeCustomTemplateConfig(cfg)};
+  });
+  return ok(res,[...templates,...customTemplates]);
+}));
+router.post('/cv/templates/analyze',avatarUpload,route(async(req,res)=>{
+  const file=validateAvatarFile(req.file);
+  const mode=req.body?.mode==='html'?'html':'standard';
+  const result=mode==='html'
+    ? await analyzeCvTemplateHtml({buffer:req.file.buffer,mimetype:file.mime})
+    : await analyzeCvTemplateImage({buffer:req.file.buffer,mimetype:file.mime});
+  return ok(res,result);
+}));
+router.post('/cv/templates',route(async(req,res)=>{
+  const d=body(z.object({name:z.string().trim().min(1).max(120),mode:z.enum(['standard','html']).default('standard'),config:z.record(z.unknown())}).strict(),req);
+  const code=`custom-${randomUUID().slice(0,8)}`;
+  if(d.mode==='html'){
+    const html=sanitizeAiHtml(d.config.html||'');
+    const css=sanitizeAiCss(d.config.css||'');
+    if(!html) throw new ValidationError('Nội dung HTML của mẫu không được để trống.');
+    const config={mode:'html',html,css};
+    const schemaJson=JSON.stringify({...config,ownerUserId:req.user.userId});
+    await insertId(null,'cv_templates','code,name,renderer_key,config_schema_json','$1,$2,$3,$4',[code,d.name,'custom-html',schemaJson]);
+    return ok(res,{id:code,code,name:d.name,isCustom:true,mode:'html',config},201);
+  }
+  const config=normalizeCustomTemplateConfig(d.config);
+  const schemaJson=JSON.stringify({...config,ownerUserId:req.user.userId});
+  await insertId(null,'cv_templates','code,name,renderer_key,config_schema_json','$1,$2,$3,$4',[code,d.name,'custom-dynamic',schemaJson]);
+  return ok(res,{id:code,code,name:d.name,isCustom:true,mode:'standard',config},201);
+}));
+router.delete('/cv/templates/:code',route(async(req,res)=>{
+  const code=String(req.params.code||'').trim();
+  if(!/^custom-[a-f0-9-]{4,40}$/.test(code)) throw new ValidationError('Mã mẫu CV không hợp lệ.');
+  await query("UPDATE app.cv_templates SET is_active=0 WHERE code=$1 AND renderer_key IN ('custom-dynamic','custom-html') AND JSON_VALUE(config_schema_json,'$.ownerUserId')=CAST($2 AS nvarchar(30))",[code,req.user.userId]);
+  return ok(res,{code,deleted:true});
+}));
 router.get('/me/cv',route(async(req,res)=>ok(res,await cvData(req.user.userId))));
 router.put('/me/cv',route(async(req,res)=>{
   const d=body(cvSchema,req), selected=[...new Set(d.selectedAchievementIds)], slug=d.slug||null;
   if(slug&&(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||slug.length<3||reservedSlugs.has(slug)))throw new ValidationError('Đường dẫn CV không hợp lệ hoặc là từ khóa hệ thống.');
   await withTransaction(async({client,query:read})=>{
-    let template=(await read('SELECT id FROM app.cv_templates WITH(UPDLOCK,HOLDLOCK) WHERE code=$1',[d.templateId])).rows[0];
-    if(!template)template={id:await insertId(client,'cv_templates','code,name,renderer_key','$1,$2,$1',[d.templateId,templates.find(t=>t.id===d.templateId).name])};
+    let targetCode=d.templateId;
+    let template=(await read('SELECT id FROM app.cv_templates WITH(UPDLOCK,HOLDLOCK) WHERE code=$1 AND is_active=1',[targetCode])).rows[0];
+    if(!template){
+      if(targetCode.startsWith('custom-')){
+        targetCode='olive-classic';
+        template=(await read('SELECT id FROM app.cv_templates WITH(UPDLOCK,HOLDLOCK) WHERE code=$1 AND is_active=1',[targetCode])).rows[0];
+      }
+      if(!template) template={id:await insertId(client,'cv_templates','code,name,renderer_key','$1,$2,$1',[targetCode,templates.find(t=>t.id===targetCode)?.name||'Chuyên nghiệp Xanh rêu'])};
+    }
     const existing=(await read('SELECT TOP(1) id,public_slug FROM app.cvs WITH(UPDLOCK,HOLDLOCK) WHERE owner_user_id=$1 ORDER BY id',[req.user.userId])).rows[0];
     for(const key of selected) await ownAchievement(req.user.userId,key,false,read);
     const settings=JSON.stringify({email:d.showEmail,phone:d.showPhone,birthDate:d.showBirthDate,address:d.showAddress,website:d.showWebsite,avatar:d.showAvatar}), content=JSON.stringify({headline:d.headline}), layoutConfig=JSON.stringify(d.layout||{});
