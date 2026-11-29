@@ -1,211 +1,807 @@
-import React from 'react';
-import { Mail, Phone } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  ArrowDown,
+  ArrowLeftRight,
+  ArrowUp,
+  Calendar,
+  EyeOff,
+  Globe,
+  GripVertical,
+  Mail,
+  MapPin,
+  Phone,
+  Star,
+} from 'lucide-react';
+import { CV_SECTIONS, getTemplateMeta, resolveLayout } from './cvTemplates';
+import { getAvatarUrl, normalizeProfileAttributes } from '../../utils/profileData';
 
 function initials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return 'HS';
+  if (!parts.length) return 'CV';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-function groupAchievements(items = []) {
-  const groups = new Map();
-  for (const item of items) {
-    const key = item.type || item.typeName || 'Thành tích khác';
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(item);
-  }
-  return [...groups.entries()];
 }
 
 function formatYear(item) {
   return item.recognitionYear || String(item.achievementDate || item.achievedAt || '').slice(0, 4) || '';
 }
 
+function formatBirthDate(value) {
+  if (!value) return '';
+  const str = String(value).slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str.split('-').reverse().join('/');
+  return str;
+}
+
+function splitBullets(text = '') {
+  return String(text)
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+}
+
+function hasSectionData(sectionId, { objective, experiences, educations, skills, languages, certificates, achievements, hobbies }) {
+  switch (sectionId) {
+    case 'objective': return Boolean(objective && objective.trim());
+    case 'experience': return experiences.length > 0;
+    case 'education': return educations.length > 0;
+    case 'skills': return skills.length > 0;
+    case 'languages': return languages.length > 0;
+    case 'certificates': return certificates.length > 0;
+    case 'achievements': return achievements.length > 0;
+    case 'hobbies': return hobbies.length > 0;
+    default: return false;
+  }
+}
+
 export default function CvDocument({
   fullName = 'Họ và tên',
   headline = '',
   bio = '',
-  templateId = 'Modern',
+  templateId = 'olive-classic',
   email = '',
   phone = '',
+  birthDate = '',
+  address = '',
+  website = '',
+  avatarStorageKey = null,
+  showAvatar = true,
+  profileAttributes = {},
   achievements = [],
+  layout: rawLayout = null,
+  editable = false,
+  onLayoutChange = null,
 }) {
-  const sorted = [...achievements].sort((a, b) => Number(formatYear(b) || 0) - Number(formatYear(a) || 0));
-  const years = [...new Set(sorted.map(formatYear).filter(y => /^\d{4}$/.test(String(y))))].map(Number);
-  const yearRange = years.length
-    ? (Math.min(...years) === Math.max(...years) ? `${Math.min(...years)}` : `${Math.min(...years)} – ${Math.max(...years)}`)
-    : '';
-  const groups = groupAchievements(sorted);
+  const [dragInfo, setDragInfo] = useState(null);
+  const [dropTarget, setDropTarget] = useState(null);
 
-  if (templateId === 'Academic') {
+  const template = getTemplateMeta(templateId);
+  const layout = resolveLayout(template.id, rawLayout);
+  const attrs = normalizeProfileAttributes(profileAttributes);
+
+  const objective = attrs.objective || bio || '';
+  const experiences = attrs.experiences.filter(e => e.role || e.organization || e.description);
+  const educations = attrs.educations.filter(e => e.school || e.major || e.details);
+  const skills = attrs.skills.filter(s => s.name);
+  const languages = attrs.languages.filter(l => l.name);
+  const certificates = attrs.certificates.filter(c => c.name);
+  const hobbies = attrs.hobbies;
+  const sortedAchievements = [...achievements].sort((a, b) => Number(formatYear(b) || 0) - Number(formatYear(a) || 0));
+
+  const dataBag = {
+    objective,
+    experiences,
+    educations,
+    skills,
+    languages,
+    certificates,
+    achievements: sortedAchievements,
+    hobbies,
+  };
+
+  const avatarUrl = showAvatar && avatarStorageKey ? getAvatarUrl(avatarStorageKey) : '';
+  const contactItems = [
+    phone ? { key: 'phone', icon: Phone, text: phone, label: 'Số điện thoại' } : null,
+    birthDate ? { key: 'birth', icon: Calendar, text: formatBirthDate(birthDate), label: 'Ngày sinh' } : null,
+    email ? { key: 'email', icon: Mail, text: email, label: 'Email' } : null,
+    website ? { key: 'web', icon: Globe, text: website, label: 'Website' } : null,
+    address ? { key: 'addr', icon: MapPin, text: address, label: 'Địa chỉ' } : null,
+  ].filter(Boolean);
+
+  function commitLayout(next) {
+    if (onLayoutChange) onLayoutChange(next);
+  }
+
+  function moveWithinZone(zone, sectionId, delta) {
+    const arr = [...layout[zone]];
+    const idx = arr.indexOf(sectionId);
+    const nextIdx = idx + delta;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= arr.length) return;
+    [arr[idx], arr[nextIdx]] = [arr[nextIdx], arr[idx]];
+    commitLayout({ ...layout, [zone]: arr });
+  }
+
+  function switchZone(fromZone, sectionId) {
+    if (template.columns !== 2) return;
+    const toZone = fromZone === 'left' ? 'right' : 'left';
+    commitLayout({
+      ...layout,
+      [fromZone]: layout[fromZone].filter(id => id !== sectionId),
+      [toZone]: [...layout[toZone], sectionId],
+    });
+  }
+
+  function hideSection(fromZone, sectionId) {
+    commitLayout({
+      ...layout,
+      [fromZone]: layout[fromZone].filter(id => id !== sectionId),
+      hidden: [...layout.hidden, sectionId],
+    });
+  }
+
+  function handleDropOnSection(targetZone, targetSectionId) {
+    if (!editable || !dragInfo) return;
+    const { zone: srcZone, id: srcId } = dragInfo;
+    if (srcZone === targetZone && srcId === targetSectionId) {
+      setDragInfo(null);
+      setDropTarget(null);
+      return;
+    }
+    const nextLeft = layout.left.filter(id => id !== srcId);
+    const nextRight = layout.right.filter(id => id !== srcId);
+    const targetArr = targetZone === 'left' ? nextLeft : nextRight;
+    const insertIdx = targetSectionId ? targetArr.indexOf(targetSectionId) : targetArr.length;
+    targetArr.splice(insertIdx < 0 ? targetArr.length : insertIdx, 0, srcId);
+    commitLayout({ ...layout, left: nextLeft, right: nextRight });
+    setDragInfo(null);
+    setDropTarget(null);
+  }
+
+  function renderAvatar(boxClass, imgClass = 'h-full w-full object-cover', textClass = 'text-2xl font-bold') {
     return (
-      <article
-        className="bg-white text-slate-900 border border-slate-200 rounded-lg shadow-xs print:shadow-none print:border-0 print:rounded-none"
-        style={{ fontFamily: "'Noto Serif', 'Times New Roman', serif" }}
-      >
-        <header className="px-7 pt-7 pb-5 border-b-2 border-slate-800">
-          <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="text-2xl font-bold text-slate-950 tracking-tight">{fullName}</h1>
-              {headline && <p className="mt-1 text-sm text-slate-700 font-sans">{headline}</p>}
+      <div className={boxClass}>
+        {avatarUrl ? (
+          <img src={avatarUrl} alt={fullName} className={imgClass} />
+        ) : (
+          <span className={textClass}>{initials(fullName)}</span>
+        )}
+      </div>
+    );
+  }
+
+  function renderSectionBody(sectionId, zone) {
+    const isDarkZone = template.id === 'olive-classic' && zone === 'left';
+    const textMain = isDarkZone ? 'text-white/95' : 'text-slate-800';
+    const textMuted = isDarkZone ? 'text-white/75' : 'text-slate-600';
+    const textSub = isDarkZone ? 'text-white/85' : 'text-slate-700';
+
+    if (!hasSectionData(sectionId, dataBag)) {
+      if (!editable) return null;
+      return (
+        <p className={`text-[11px] italic ${isDarkZone ? 'text-white/50' : 'text-slate-400'}`}>
+          Chưa có dữ liệu cho mục &ldquo;{CV_SECTIONS[sectionId]?.shortLabel}&rdquo; — hãy bổ sung ở ngăn kéo bên trái.
+        </p>
+      );
+    }
+
+    if (sectionId === 'objective') {
+      return (
+        <p className={`text-[12.5px] leading-[1.6] whitespace-pre-wrap ${textSub}`}>
+          {objective}
+        </p>
+      );
+    }
+
+    if (sectionId === 'experience') {
+      if (template.id === 'creative-grid') {
+        const mid = Math.ceil(experiences.length / 2);
+        const colA = experiences.slice(0, mid);
+        const colB = experiences.slice(mid);
+        const renderExp = (exp, idx) => (
+          <div key={exp.id || idx} className="space-y-1">
+            {exp.period && <p className="text-[12.5px] font-semibold italic text-slate-800">• {exp.period}</p>}
+            {exp.organization && <p className="text-[12px] text-slate-700">Đơn vị: <span className="font-medium">{exp.organization}</span></p>}
+            {exp.role && <p className="text-[12px] text-slate-700">Vị trí: <span className="font-medium">{exp.role}</span></p>}
+            {exp.description && <p className="text-[11.5px] text-slate-600 whitespace-pre-wrap leading-relaxed">{exp.description}</p>}
+          </div>
+        );
+        return (
+          <div className="grid grid-cols-2 gap-6 relative">
+            <div className="space-y-4 pr-3 border-r border-slate-300">{colA.map(renderExp)}</div>
+            <div className="space-y-4 pl-1">{colB.map(renderExp)}</div>
+          </div>
+        );
+      }
+
+      if (template.id === 'navy-ribbon') {
+        return (
+          <div className="space-y-4">
+            {experiences.map((exp, idx) => (
+              <div key={exp.id || idx} className="grid grid-cols-[66px_1px_minmax(0,1fr)] gap-3 items-stretch">
+                <div className="text-[11px] font-bold text-[#24468c] leading-tight pt-0.5 whitespace-pre-line">
+                  {exp.period || 'Hiện tại'}
+                </div>
+                <div className="bg-slate-300 w-px" />
+                <div className="min-w-0">
+                  <p className="text-[13px] font-bold text-slate-900">{exp.role || 'Vị trí'}</p>
+                  {exp.organization && <p className="text-[12px] text-slate-600 mb-1">{exp.organization}</p>}
+                  {exp.description && (
+                    <ul className="space-y-0.5 text-[11.5px] text-slate-700 list-disc pl-4 leading-relaxed">
+                      {splitBullets(exp.description).map((line, i) => (
+                        <li key={i}>{line.replace(/^[•\-*]\s*/, '')}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      return (
+        <div className={template.id === 'executive-slate' && zone === 'right' ? 'border-l border-slate-300 pl-4 space-y-4' : 'space-y-4'}>
+          {experiences.map((exp, idx) => (
+            <div key={exp.id || idx} className="relative">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2 min-w-0">
+                  {template.id === 'warm-beige' && zone === 'right' && (
+                    <span className="shrink-0 mt-1 h-2.5 w-2.5 rounded-full border border-[#2b2826]" />
+                  )}
+                  <p className={`text-[13px] font-bold ${textMain}`}>
+                    {exp.role || exp.organization}
+                    {exp.role && exp.organization && template.id === 'warm-beige' ? ` | ${exp.organization}` : ''}
+                  </p>
+                </div>
+                {exp.period && (
+                  <span className={`shrink-0 text-[11px] font-semibold ${textMuted}`}>{exp.period}</span>
+                )}
+              </div>
+              {exp.organization && template.id !== 'warm-beige' && (
+                <p className={`text-[12px] font-medium ${textMuted}`}>{exp.organization}</p>
+              )}
+              {exp.description && (
+                <ul className={`mt-1 space-y-0.5 text-[11.5px] list-disc pl-4 leading-relaxed ${textSub}`}>
+                  {splitBullets(exp.description).map((line, i) => (
+                    <li key={i}>{line.replace(/^[•\-*]\s*/, '')}</li>
+                  ))}
+                </ul>
+              )}
             </div>
-            {(email || phone) && (
-              <div className="text-xs font-sans text-slate-600 space-y-0.5 text-right">
-                {email && <p>{email}</p>}
-                {phone && <p>{phone}</p>}
+          ))}
+        </div>
+      );
+    }
+
+    if (sectionId === 'education') {
+      return (
+        <div className="space-y-3">
+          {educations.map((edu, idx) => (
+            <div key={edu.id || idx} className="text-[12px]">
+              {template.id === 'warm-beige' && zone === 'right' ? (
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-slate-900 flex items-start gap-2">
+                      <span className="shrink-0 mt-1 h-2.5 w-2.5 rounded-full border border-[#2b2826]" />
+                      <span>{edu.school}</span>
+                    </p>
+                    {edu.period && <p className="text-[11px] text-slate-600 pl-4">({edu.period})</p>}
+                    {edu.major && <p className="text-[12px] text-slate-700 pl-4 mt-0.5">{edu.major}</p>}
+                    {edu.details && edu.details.length > 16 && (
+                      <p className="text-[11.5px] text-slate-700 pl-4 mt-0.5">{edu.details}</p>
+                    )}
+                  </div>
+                  {edu.details && edu.details.length <= 16 && (
+                    <span className="text-[12px] font-semibold text-slate-800 shrink-0">{edu.details}</span>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {edu.major && <p className={`font-bold leading-snug ${textMain}`}>{edu.major}</p>}
+                  {edu.period && <p className={`text-[11px] ${textMuted}`}>{edu.period}</p>}
+                  {edu.school && <p className={`font-semibold mt-0.5 ${textSub}`}>{edu.school}</p>}
+                  {edu.details && <p className={`text-[11.5px] mt-0.5 ${textMuted}`}>{edu.details}</p>}
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (sectionId === 'skills') {
+      if (template.id === 'creative-grid') {
+        return (
+          <div className="grid grid-cols-2 gap-x-8 gap-y-3">
+            {skills.map((sk, idx) => (
+              <div key={sk.id || idx} className="space-y-1">
+                <p className="text-[12px] font-medium italic text-slate-800">• {sk.name}</p>
+                <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+                  <div className="h-full rounded-full bg-[#7d8da3]" style={{ width: `${(sk.level || 4) * 20}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      if (template.id === 'sky-clean') {
+        return (
+          <ul className="space-y-1.5 text-[12px]">
+            {skills.map((sk, idx) => (
+              <li key={sk.id || idx} className="flex items-center justify-between gap-2 text-slate-700">
+                <span>• {sk.name}</span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5b7e91] shrink-0">
+                  {sk.level || 4} <Star size={11} className="fill-[#7ca5b8] text-[#7ca5b8]" />
+                </span>
+              </li>
+            ))}
+          </ul>
+        );
+      }
+
+      return (
+        <ul className={`space-y-1.5 text-[12px] ${isDarkZone ? '' : 'list-disc pl-4'} ${textSub}`}>
+          {skills.map((sk, idx) => (
+            <li key={sk.id || idx}>{sk.name}</li>
+          ))}
+        </ul>
+      );
+    }
+
+    if (sectionId === 'languages') {
+      return (
+        <ul className={`space-y-1.5 text-[12px] ${textSub}`}>
+          {languages.map((lang, idx) => (
+            <li key={lang.id || idx} className="flex items-center justify-between gap-2">
+              <span>• {lang.name}</span>
+              {lang.level && <span className={`text-[11px] italic ${textMuted}`}>{lang.level}</span>}
+            </li>
+          ))}
+        </ul>
+      );
+    }
+
+    if (sectionId === 'certificates') {
+      return (
+        <div className="space-y-2 text-[12px]">
+          {certificates.map((cert, idx) => (
+            <div key={cert.id || idx} className="flex items-baseline justify-between gap-3">
+              <div className="min-w-0">
+                <p className={`font-semibold ${textMain}`}>{cert.name}</p>
+                {cert.issuer && <p className={`text-[11px] ${textMuted}`}>{cert.issuer}</p>}
+              </div>
+              {cert.year && <span className={`shrink-0 text-[11px] font-semibold ${textMuted}`}>{cert.year}</span>}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (sectionId === 'achievements') {
+      return (
+        <div className="space-y-2 text-[12px]">
+          {sortedAchievements.map(item => (
+            <div key={item.id || item.achievementId} className="flex items-baseline justify-between gap-3">
+              <div className="min-w-0">
+                <p className={`font-semibold leading-snug ${textMain}`}>{item.title}</p>
+                {(item.type || item.typeName || item.issuer) && (
+                  <p className={`text-[11px] ${textMuted}`}>
+                    {[item.type || item.typeName, item.issuer].filter(Boolean).join(' · ')}
+                  </p>
+                )}
+              </div>
+              {formatYear(item) && (
+                <span className={`shrink-0 text-[11px] font-semibold tabular-nums ${textMuted}`}>
+                  {formatYear(item)}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (sectionId === 'hobbies') {
+      return (
+        <p className={`text-[12px] leading-relaxed ${textSub}`}>
+          {hobbies.join(' · ')}
+        </p>
+      );
+    }
+
+    return null;
+  }
+
+  function renderSectionHeading(sectionId, zone) {
+    const title = CV_SECTIONS[sectionId]?.label || sectionId;
+    const isLeft = zone === 'left';
+
+    if (template.id === 'olive-classic') {
+      if (isLeft) {
+        return (
+          <div className="flex items-center gap-2 mb-2.5">
+            <span className="inline-block px-3.5 py-1 rounded-full bg-[#576158] text-white text-[12px] font-bold">
+              {title}
+            </span>
+            <div className="flex-1 h-px bg-white/25" />
+          </div>
+        );
+      }
+      return (
+        <div className="flex items-center gap-2 mb-2.5">
+          <span className="inline-block px-4 py-1 rounded-full bg-[#4d564d] text-white text-[12.5px] font-bold">
+            {title}
+          </span>
+          <div className="flex-1 h-px bg-[#4d564d]/40" />
+        </div>
+      );
+    }
+
+    if (template.id === 'executive-slate') {
+      return (
+        <div className="mb-2.5">
+          <h3 className="text-[13.5px] font-extrabold uppercase tracking-[0.14em] text-[#1e2a38] pb-1 border-b border-slate-300">
+            {title}
+          </h3>
+        </div>
+      );
+    }
+
+    if (template.id === 'sky-clean') {
+      return (
+        <div className="mb-2.5">
+          <h3 className="text-[13px] font-bold uppercase tracking-wider text-slate-800 pb-1 border-b border-[#8daab8]">
+            {title}
+          </h3>
+        </div>
+      );
+    }
+
+    if (template.id === 'navy-ribbon') {
+      if (isLeft) {
+        return (
+          <div className="relative -ml-6 mr-2 mb-3">
+            <div className="bg-[#24468c] text-white px-6 py-1.5 text-[13px] font-bold tracking-wide">
+              {title}
+            </div>
+            <div className="w-0 h-0 border-t-[6px] border-t-[#162c5b] border-r-[8px] border-r-transparent ml-auto mr-0" />
+          </div>
+        );
+      }
+      return (
+        <h3 className="text-[15px] font-extrabold text-[#24468c] mb-2.5">
+          {title}
+        </h3>
+      );
+    }
+
+    if (template.id === 'warm-beige') {
+      return (
+        <h3 className="text-[14px] font-extrabold uppercase tracking-[0.08em] text-[#221f1d] mb-2.5">
+          {title}
+        </h3>
+      );
+    }
+
+    // creative-grid
+    return (
+      <h3 className="text-[15px] font-medium uppercase tracking-[0.12em] text-slate-900 mb-3">
+        {title}
+      </h3>
+    );
+  }
+
+  function renderSection(sectionId, zone, idx, zoneList) {
+    const body = renderSectionBody(sectionId, zone);
+    if (!body) return null;
+
+    const isEmpty = !hasSectionData(sectionId, dataBag);
+    const isDragging = dragInfo?.id === sectionId;
+    const isDropHere = dropTarget?.zone === zone && dropTarget?.id === sectionId;
+
+    return (
+      <section
+        key={sectionId}
+        draggable={editable}
+        onDragStart={e => {
+          if (!editable) return;
+          e.stopPropagation();
+          setDragInfo({ zone, id: sectionId });
+          e.dataTransfer.effectAllowed = 'move';
+        }}
+        onDragOver={e => {
+          if (!editable) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setDropTarget({ zone, id: sectionId });
+        }}
+        onDrop={e => {
+          if (!editable) return;
+          e.preventDefault();
+          e.stopPropagation();
+          handleDropOnSection(zone, sectionId);
+        }}
+        onDragEnd={() => {
+          setDragInfo(null);
+          setDropTarget(null);
+        }}
+        className={`group relative transition-all ${isEmpty ? 'print:hidden' : ''} ${editable ? 'rounded-lg -mx-2 px-2 py-1.5 hover:ring-1 hover:ring-blue-400/70' : ''} ${isDragging ? 'opacity-40' : ''} ${isDropHere ? 'ring-2 ring-blue-500 bg-blue-50/20' : ''}`}
+      >
+        {editable && (
+          <div className="print:hidden opacity-0 group-hover:opacity-100 transition-opacity absolute -top-3 right-1 z-20 flex items-center gap-0.5 rounded-lg bg-slate-900/90 text-white px-1.5 py-0.5 shadow-md text-[10px]">
+            <span className="cursor-grab px-1 text-slate-300" title="Kéo để sắp xếp">
+              <GripVertical size={12} />
+            </span>
+            <button type="button" disabled={idx === 0} onClick={() => moveWithinZone(zone, sectionId, -1)} className="p-0.5 hover:text-blue-300 disabled:opacity-30" title="Lên trên">
+              <ArrowUp size={11} />
+            </button>
+            <button type="button" disabled={idx === zoneList.length - 1} onClick={() => moveWithinZone(zone, sectionId, 1)} className="p-0.5 hover:text-blue-300 disabled:opacity-30" title="Xuống dưới">
+              <ArrowDown size={11} />
+            </button>
+            {template.columns === 2 && (
+              <button type="button" onClick={() => switchZone(zone, sectionId)} className="p-0.5 hover:text-amber-300" title={zone === 'left' ? 'Chuyển sang cột phải' : 'Chuyển sang cột trái'}>
+                <ArrowLeftRight size={11} />
+              </button>
+            )}
+            <button type="button" onClick={() => hideSection(zone, sectionId)} className="p-0.5 hover:text-rose-300" title="Ẩn mục này khỏi CV">
+              <EyeOff size={11} />
+            </button>
+          </div>
+        )}
+
+        {renderSectionHeading(sectionId, zone)}
+        {body}
+      </section>
+    );
+  }
+
+  function renderZone(zone, extraClass = '') {
+    const list = layout[zone] || [];
+    const rendered = list.map((id, idx) => renderSection(id, zone, idx, list)).filter(Boolean);
+    return (
+      <div
+        onDragOver={e => {
+          if (!editable) return;
+          e.preventDefault();
+          setDropTarget({ zone, id: null });
+        }}
+        onDrop={e => {
+          if (!editable) return;
+          e.preventDefault();
+          handleDropOnSection(zone, null);
+        }}
+        className={`space-y-5 min-h-[120px] ${extraClass}`}
+      >
+        {rendered}
+        {editable && rendered.length === 0 && (
+          <div className="rounded-lg border border-dashed border-slate-400/50 p-4 text-center text-[11px] text-slate-400">
+            Kéo thả mục vào cột này
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ==================== TEMPLATE 1: OLIVE CLASSIC ====================
+  if (template.id === 'olive-classic') {
+    return (
+      <article className="cv-print-sheet w-[794px] min-h-[1123px] bg-white text-slate-900 shadow-lg print:shadow-none grid grid-cols-[280px_minmax(0,1fr)] overflow-hidden">
+        <aside className="bg-[#3b433b] text-white flex flex-col">
+          <div className="bg-[#4d564d] px-6 pt-7 pb-6 text-center">
+            {renderAvatar('mx-auto h-36 w-36 rounded-full overflow-hidden border-[5px] border-[#b7bdb5] bg-[#3b433b] flex items-center justify-center')}
+            <h1 className="mt-4 text-[21px] font-bold leading-snug text-white">{fullName}</h1>
+            {headline && <p className="mt-1 text-[13px] text-white/85">{headline}</p>}
+          </div>
+          <div className="p-6 space-y-5 flex-1">
+            {contactItems.length > 0 && (
+              <div className="space-y-2 text-[12px] text-white/90 pb-3 border-b border-white/15">
+                {contactItems.map(({ key, icon: Icon, text }) => (
+                  <p key={key} className="flex items-start gap-2.5">
+                    <Icon size={14} className="shrink-0 mt-0.5 text-white/80" />
+                    <span className="break-words">{text}</span>
+                  </p>
+                ))}
               </div>
             )}
+            {renderZone('left')}
           </div>
-          {bio && <p className="mt-3 text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">{bio}</p>}
-          <p className="mt-3 pt-2.5 border-t border-slate-200 text-xs font-sans text-slate-500">
-            {[
-              `${sorted.length} thành tích được công bố`,
-              yearRange && `Giai đoạn ${yearRange}`,
-              groups.length > 0 && `${groups.length} lĩnh vực`,
-            ].filter(Boolean).join(' · ')}
-          </p>
-        </header>
-
-        <div className="px-7 py-6 space-y-6">
-          {!sorted.length ? (
-            <p className="text-sm italic text-slate-500 font-sans">Chưa có thành tích được chọn hiển thị.</p>
-          ) : groups.map(([groupName, list]) => (
-            <section key={groupName}>
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-b border-slate-300 pb-1 font-sans">
-                {groupName} ({list.length})
-              </h2>
-              <ol className="mt-2.5 divide-y divide-slate-100">
-                {list.map((item, idx) => (
-                  <li key={item.id || item.achievementId} className="py-2.5 flex items-baseline justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 leading-snug">
-                        <span className="font-sans text-xs text-slate-400 mr-2">{idx + 1}.</span>
-                        {item.title}
-                      </p>
-                      {item.issuer && <p className="text-xs font-sans text-slate-500 mt-0.5 pl-5">{item.issuer}</p>}
-                    </div>
-                    <span className="shrink-0 font-sans text-xs font-medium tabular-nums text-slate-600">
-                      {formatYear(item)}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ))}
+        </aside>
+        <div className="p-7 bg-white">
+          {renderZone('right')}
         </div>
       </article>
     );
   }
 
-  if (templateId === 'Minimalist') {
+  // ==================== TEMPLATE 2: EXECUTIVE SLATE ====================
+  if (template.id === 'executive-slate') {
     return (
-      <article className="bg-white text-slate-900 border border-slate-200 rounded-lg p-7 sm:p-8 print:border-0 print:rounded-none">
-        <header className="pb-5 border-b border-slate-200">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-950">{fullName}</h1>
-          {headline && <p className="mt-1 text-sm text-slate-600">{headline}</p>}
-          {(email || phone) && (
-            <p className="mt-2 text-xs text-slate-500">
-              {[email, phone].filter(Boolean).join(' · ')}
-            </p>
-          )}
-          {bio && <p className="mt-3.5 text-sm leading-relaxed text-slate-600 whitespace-pre-wrap">{bio}</p>}
-        </header>
+      <article className="cv-print-sheet w-[794px] min-h-[1123px] bg-white text-slate-900 shadow-lg print:shadow-none flex flex-col overflow-hidden relative">
+        {/* Top geometric header accent */}
+        <div className="h-12 bg-[#e8e9eb] relative overflow-hidden shrink-0">
+          <div className="absolute right-0 top-0 h-full w-44 bg-[#1e2a38]" style={{ clipPath: 'polygon(22% 0, 100% 0, 100% 100%, 0% 100%)' }} />
+          <div className="absolute right-28 top-0 h-full w-16 bg-[#8f7a5e]" style={{ clipPath: 'polygon(35% 0, 100% 0, 65% 100%, 0% 100%)' }} />
+        </div>
 
-        <section className="mt-5">
-          <div className="flex items-baseline justify-between mb-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Thành tích &amp; Dấu mốc ({sorted.length})
-            </h2>
-            {yearRange && <span className="text-xs text-slate-400 tabular-nums">{yearRange}</span>}
-          </div>
-          {!sorted.length ? (
-            <p className="text-sm text-slate-400 py-4">Chưa có thành tích được chọn hiển thị.</p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {sorted.map(item => (
-                <div key={item.id || item.achievementId} className="py-3 grid grid-cols-[52px_minmax(0,1fr)] gap-3 items-baseline">
-                  <span className="text-xs font-mono tabular-nums text-slate-500">
-                    {formatYear(item)}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm text-slate-900 leading-snug">{item.title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {[item.type || item.typeName, item.issuer].filter(Boolean).join(' · ')}
+        <div className="px-9 pt-4 pb-8 grid grid-cols-[240px_minmax(0,1fr)] gap-8 flex-1">
+          <aside className="space-y-6">
+            {renderAvatar('h-52 w-44 overflow-hidden bg-[#1e2a38] text-white flex items-center justify-center')}
+            {contactItems.length > 0 && (
+              <section>
+                <h3 className="text-[13.5px] font-extrabold uppercase tracking-[0.14em] text-[#1e2a38] pb-1 border-b border-slate-300 mb-2.5">
+                  Liên hệ
+                </h3>
+                <div className="space-y-2 text-[12px] text-slate-700">
+                  {contactItems.map(({ key, icon: Icon, text }) => (
+                    <p key={key} className="flex items-start gap-2.5">
+                      <Icon size={13} className="shrink-0 mt-0.5 text-[#1e2a38]" />
+                      <span className="break-words">{text}</span>
                     </p>
-                  </div>
+                  ))}
                 </div>
+              </section>
+            )}
+            {renderZone('left')}
+          </aside>
+
+          <div className="space-y-6">
+            <header className="pt-2 pb-2">
+              <h1 className="text-[28px] font-extrabold uppercase tracking-wide text-[#1e2a38] leading-tight">
+                {fullName}
+              </h1>
+              {headline && <p className="mt-1 text-[14px] uppercase tracking-[0.15em] text-slate-600">{headline}</p>}
+              <div className="mt-3 h-1.5 w-14 rounded-full bg-[#9e8b76]" />
+            </header>
+            {renderZone('right')}
+          </div>
+        </div>
+
+        <div className="h-3.5 bg-[#1e2a38] shrink-0" />
+      </article>
+    );
+  }
+
+  // ==================== TEMPLATE 3: SKY CLEAN ====================
+  if (template.id === 'sky-clean') {
+    return (
+      <article className="cv-print-sheet w-[794px] min-h-[1123px] bg-white text-slate-900 shadow-lg print:shadow-none p-8 grid grid-cols-[255px_minmax(0,1fr)] gap-7">
+        <aside className="pr-6 border-r border-[#8daab8] space-y-5">
+          {renderAvatar('mx-auto h-36 w-36 rounded-full overflow-hidden border border-[#8daab8] bg-[#eaf2f6] text-[#496d7f] flex items-center justify-center')}
+          {contactItems.length > 0 && (
+            <div className="space-y-2 text-[12px] text-slate-700 pt-1">
+              {contactItems.map(({ key, icon: Icon, text }) => (
+                <p key={key} className="flex items-center gap-2.5">
+                  <span className="h-6 w-6 rounded-full bg-[#7ca5b8] text-white flex items-center justify-center shrink-0">
+                    <Icon size={12} />
+                  </span>
+                  <span className="break-words">{text}</span>
+                </p>
               ))}
             </div>
           )}
-        </section>
+          {renderZone('left')}
+        </aside>
+
+        <div className="space-y-6">
+          <header className="pb-2">
+            <h1 className="text-[32px] font-extrabold text-slate-900 leading-[1.1]">{fullName}</h1>
+            {headline && <p className="mt-2 text-[13px] font-bold uppercase tracking-wider text-slate-700">{headline}</p>}
+          </header>
+          {renderZone('right')}
+        </div>
       </article>
     );
   }
 
-  // Default: Modern — Clean Web e-Portfolio
-  return (
-    <article className="bg-white text-slate-900 border border-slate-200 rounded-xl overflow-hidden shadow-sm print:shadow-none print:border-0 print:rounded-none">
-      <header className="bg-slate-50 border-b border-slate-200 px-6 py-6">
-        <div className="flex items-start gap-4">
-          <div className="h-12 w-12 shrink-0 rounded-xl bg-[#154696] text-white flex items-center justify-center text-sm font-bold tracking-wide">
-            {initials(fullName)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-bold text-slate-950 leading-snug">{fullName}</h1>
-            {headline && <p className="text-sm text-slate-600 mt-0.5">{headline}</p>}
-            {(email || phone) && (
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                {email && <span className="inline-flex items-center gap-1.5"><Mail size={12} className="text-slate-400" /> {email}</span>}
-                {phone && <span className="inline-flex items-center gap-1.5"><Phone size={12} className="text-slate-400" /> {phone}</span>}
+  // ==================== TEMPLATE 4: NAVY RIBBON ====================
+  if (template.id === 'navy-ribbon') {
+    return (
+      <article className="cv-print-sheet w-[794px] min-h-[1123px] bg-white text-slate-900 shadow-lg print:shadow-none grid grid-cols-[265px_minmax(0,1fr)] overflow-hidden">
+        <aside className="bg-[#eef0f6] p-6 space-y-5">
+          {renderAvatar('mx-auto h-32 w-32 rounded-full overflow-hidden border-4 border-[#c7d0e2] bg-[#24468c] text-white flex items-center justify-center')}
+          {contactItems.length > 0 && (
+            <section>
+              <div className="relative -ml-6 mr-2 mb-3">
+                <div className="bg-[#24468c] text-white px-6 py-1.5 text-[13px] font-bold tracking-wide">
+                  Liên hệ
+                </div>
+                <div className="w-0 h-0 border-t-[6px] border-t-[#162c5b] border-r-[8px] border-r-transparent ml-auto mr-0" />
               </div>
-            )}
+              <div className="space-y-2 text-[12px] text-slate-700">
+                {contactItems.map(({ key, label, text }) => (
+                  <div key={key}>
+                    <p className="font-bold text-slate-800">{label}</p>
+                    <p className="text-[11.5px] text-slate-600 break-words">{text}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          {renderZone('left')}
+        </aside>
+
+        <div className="p-8 space-y-6">
+          <header>
+            <h1 className="text-[32px] font-black uppercase text-[#24468c] leading-[1.08]">{fullName}</h1>
+            {headline && <p className="mt-1.5 text-[15px] text-slate-700">{headline}</p>}
+          </header>
+          {renderZone('right')}
+        </div>
+      </article>
+    );
+  }
+
+  // ==================== TEMPLATE 5: WARM BEIGE ====================
+  if (template.id === 'warm-beige') {
+    return (
+      <article className="cv-print-sheet w-[794px] min-h-[1123px] bg-[#f7f5f2] text-[#221f1d] shadow-lg print:shadow-none grid grid-cols-[285px_minmax(0,1fr)] overflow-hidden">
+        <aside className="bg-[#ddd3c8] p-7 space-y-6">
+          {renderAvatar('mx-auto h-48 w-48 rounded-full overflow-hidden border-[3px] border-[#221f1d] bg-[#c7baab] text-[#221f1d] flex items-center justify-center')}
+          {contactItems.length > 0 && (
+            <section>
+              <h3 className="text-[14px] font-extrabold uppercase tracking-[0.08em] text-[#221f1d] mb-2.5">
+                Liên hệ
+              </h3>
+              <ul className="space-y-1.5 text-[12px] text-slate-800 list-disc pl-4">
+                {contactItems.map(({ key, text }) => (
+                  <li key={key} className="break-words">{text}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {renderZone('left')}
+        </aside>
+
+        <div className="flex flex-col">
+          <header className="px-8 pt-8 pb-6 border-b border-[#443e3a]">
+            <h1 className="text-[30px] font-black uppercase tracking-wide text-[#1f1c1a] leading-tight">{fullName}</h1>
+            {headline && <p className="mt-1 text-[13px] font-bold uppercase tracking-wider text-slate-700">{headline}</p>}
+            {objective && <p className="mt-3 text-[12px] leading-relaxed text-slate-700 whitespace-pre-wrap">{objective}</p>}
+          </header>
+          <div className="p-8 flex-1">
+            {renderZone('right')}
           </div>
         </div>
-        <div className="mt-4 pt-3 border-t border-slate-200/80 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-          <span><strong className="text-slate-800">{sorted.length}</strong> thành tích</span>
-          <span>·</span>
-          <span><strong className="text-slate-800">{groups.length}</strong> lĩnh vực</span>
-          {yearRange && <>
-            <span>·</span>
-            <span>Giai đoạn <strong className="text-slate-800">{yearRange}</strong></span>
-          </>}
+      </article>
+    );
+  }
+
+  // ==================== TEMPLATE 6: CREATIVE GRID ====================
+  return (
+    <article className="cv-print-sheet w-[794px] min-h-[1123px] bg-white text-slate-900 shadow-lg print:shadow-none p-9 relative overflow-hidden">
+      {/* Subtle decorative curved arrow top-right */}
+      <svg className="absolute top-3 right-6 w-20 h-16 text-slate-800 pointer-events-none" viewBox="0 0 100 80" fill="none">
+        <path d="M85 5 C 65 25, 35 10, 48 35 C 58 50, 20 48, 12 68" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M9 61 L12 69 L19 65" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+
+      <header className="grid grid-cols-[1.2fr_auto_0.7fr] gap-5 items-center pb-6">
+        <div>
+          <h1 className="text-[34px] font-normal text-[#54657a] leading-tight" style={{ fontFamily: "'Noto Serif', Georgia, serif" }}>
+            {fullName}
+          </h1>
+          <div className="my-2.5 h-px bg-slate-400" />
+          <div className="space-y-1 text-[12px] text-slate-700">
+            {contactItems.map(({ key, label, text }) => (
+              <p key={key}>
+                <strong className="font-bold text-slate-900">{label}:</strong> {text}
+              </p>
+            ))}
+          </div>
+        </div>
+
+        {renderAvatar('h-36 w-28 rounded-[999px] overflow-hidden bg-slate-100 border border-slate-200 text-[#54657a] flex items-center justify-center')}
+
+        <div className="text-right self-end pb-2">
+          {headline && (
+            <p className="text-[15px] font-medium text-slate-900 leading-snug">{headline}</p>
+          )}
+          <div className="mt-3 h-px bg-slate-400" />
         </div>
       </header>
 
-      <div className="px-6 py-5 space-y-5">
-        {bio && (
-          <section>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Giới thiệu</h2>
-            <p className="text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">{bio}</p>
-          </section>
-        )}
-
-        <section>
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-            Thành tích nổi bật ({sorted.length})
-          </h2>
-          {!sorted.length ? (
-            <p className="text-sm text-slate-400 py-3">Chưa có thành tích được chọn hiển thị.</p>
-          ) : (
-            <ul className="divide-y divide-slate-200/80">
-              {sorted.map(item => (
-                <li key={item.id || item.achievementId} className="py-3 flex items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 leading-snug">{item.title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {[item.type || item.typeName, item.issuer].filter(Boolean).join(' · ')}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-xs font-semibold tabular-nums text-[#154696] bg-[#eaf1fb] px-2 py-0.5 rounded-md">
-                    {formatYear(item)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+      {renderZone('right')}
     </article>
   );
 }

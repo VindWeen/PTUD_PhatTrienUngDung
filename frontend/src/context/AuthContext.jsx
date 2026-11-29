@@ -122,6 +122,20 @@ export function AuthProvider({ children }) {
     return user.scopes.some((s) => Number(s.unitId) === Number(unitId));
   };
 
+  const refreshUser = useCallback(async () => {
+    try {
+      const profile = await authApi.getMe();
+      if (profile) setUser(profile);
+      return profile;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const updateUser = useCallback((nextUser) => {
+    if (nextUser) setUser(prev => ({ ...(prev || {}), ...nextUser }));
+  }, []);
+
   const value = {
     user,
     signedIn: Boolean(user),
@@ -130,6 +144,8 @@ export function AuthProvider({ children }) {
     signIn,
     signOut,
     changePassword,
+    refreshUser,
+    updateUser,
     hasRole,
     hasScope,
   };

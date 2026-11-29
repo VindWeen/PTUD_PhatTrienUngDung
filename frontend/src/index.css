@@ -618,6 +618,7 @@
   width: 40px; 
   height: 40px; 
   border-radius: 12px; 
+  overflow: hidden;
   color: #154696; 
   background: #eaf1fb; 
   border: 1px solid #c5d8f6;
@@ -1765,10 +1766,58 @@ input[type="checkbox"], input[type="radio"] { accent-color: #154696; }
   .vault-page .vault-table th, .vault-page .vault-table td { padding: 9px 10px; }
   .vault-modal .vault-modal-heading { position: sticky; }
 }
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
 @media print {
-  .public-cv { min-height: 0 !important; background: white !important; color: black !important; padding: 0 !important; }
-  .public-cv :is(section, article) { background: white !important; color: black !important; border-color: #ddd !important; box-shadow: none !important; }
-  .public-cv :is(a, p, h1, h2, h3) { color: black !important; }
+  html, body, .cv-print-sheet, .cv-print-sheet * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+  body:has(.cv-print-sheet) {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  body:has(.cv-print-sheet) .workspace-topbar,
+  body:has(.cv-print-sheet) [data-tour="nav-sidebar"],
+  body:has(.cv-print-sheet) [data-tour="nav-mobile"],
+  body:has(.cv-print-sheet) .vault-page > header,
+  body:has(.cv-print-sheet) [role="tablist"],
+  body:has(.cv-print-sheet) .cv-studio-chrome {
+    display: none !important;
+  }
+  body:has(.cv-print-sheet) .vault-shell,
+  body:has(.cv-print-sheet) .vault-shell > div,
+  body:has(.cv-print-sheet) .vault-shell > div > div,
+  body:has(.cv-print-sheet) .vault-page,
+  body:has(.cv-print-sheet) .vault-cv-wrapper,
+  body:has(.cv-print-sheet) .public-cv,
+  body:has(.cv-print-sheet) .public-cv > div,
+  body:has(.cv-print-sheet) .cv-canvas-scroll,
+  body:has(.cv-print-sheet) .cv-canvas-scale {
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    transform: none !important;
+    box-shadow: none !important;
+    display: block !important;
+  }
+  .cv-print-sheet {
+    width: 210mm !important;
+    min-height: 297mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
 }
 
 .vault-organization-list .vault-organization-card {

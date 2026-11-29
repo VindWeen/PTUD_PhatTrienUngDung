@@ -36,8 +36,8 @@ const shortcuts = [
     tone: 'blue' 
   },
   { 
-    title: 'e-Portfolio cá nhân', 
-    subtitle: 'Tạo & chia sẻ hồ sơ thành tích số', 
+    title: 'CV cá nhân', 
+    subtitle: 'Tạo, kéo thả & chia sẻ CV trực tuyến', 
     icon: FileUser, 
     to: '/me/profile?tab=cv', 
     tone: 'teal' 

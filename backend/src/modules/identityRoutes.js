@@ -1,12 +1,15 @@
 import express from 'express';
 import { z } from 'zod';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { query, withTransaction } from '../utils/dbHelper.js';
 import { hashPassword, comparePassword, generateAccessToken } from '../utils/crypto.js';
 import { isEmailConfigured, notifyUserByEmail, sendEmail } from '../utils/mailer.js';
 import config from '../config/env.js';
 import { AppError, ValidationError, UnauthorizedError, ForbiddenError, NotFoundError, ConflictError } from '../utils/errors.js';
 import { authenticate, authorizeOrg, canAccessOrg, canAccessOrgDirectly, hasGlobalRole, permissions } from './access.js';
+import { avatarUpload, writeAvatarFile, discardAvatarFile, avatarFilePath } from './files.js';
 
 const router=express.Router();
 const route=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
@@ -27,7 +30,7 @@ export async function getUserProfile(userId,db=query) {
   const roles=(await db(`SELECT DISTINCT role_code FROM app.global_role_grants WHERE user_id=$1 AND valid_from<=SYSUTCDATETIME() AND (valid_to IS NULL OR valid_to>SYSUTCDATETIME())`,[userId])).rows.map(x=>x.role_code);
   const memberships=(await db(`SELECT m.*,o.name AS organization_name,o.code AS organization_code FROM app.memberships m JOIN app.organizations o ON o.id=m.organization_id WHERE m.user_id=$1 AND m.valid_from<=SYSUTCDATETIME() AND (m.valid_to IS NULL OR m.valid_to>SYSUTCDATETIME())`,[userId])).rows;
   const orgGrants=(await db(`SELECT g.*,o.name AS organization_name FROM app.org_access_grants g JOIN app.organizations o ON o.id=g.organization_id WHERE g.user_id=$1 AND g.valid_from<=SYSUTCDATETIME() AND (g.valid_to IS NULL OR g.valid_to>SYSUTCDATETIME())`,[userId])).rows;
-  return {...u,userId:u.id,fullName:u.full_name,personType:u.person_type,roles:['MEMBER',...roles],roleCodes:['MEMBER',...roles],memberships,orgGrants,attributes:JSON.parse(u.attributes_json||'{}')};
+  return {...u,userId:u.id,fullName:u.full_name,personType:u.person_type,avatarStorageKey:u.avatar_storage_key||null,avatarUrl:u.avatar_storage_key?`/avatars/${u.avatar_storage_key}`:null,roles:['MEMBER',...roles],roleCodes:['MEMBER',...roles],memberships,orgGrants,attributes:JSON.parse(u.attributes_json||'{}')};
 }
 async function issue(db,userId,req,days=7) {
   const raw=crypto.randomBytes(48).toString('hex');
@@ -104,6 +107,16 @@ router.post('/auth/reset-password',route(async(req,res)=>{
     await audit(db,t.user_id,null,'PASSWORD_RESET','users',t.user_id);
   }); clearCookie(res); ok(res,{changed:true});
 }));
+const avatarMimeTypes = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+router.get('/avatars/:key',route(async(req,res)=>{
+  const target=avatarFilePath(req.params.key);
+  try { await fs.access(target); } catch { throw new NotFoundError('Không tìm thấy ảnh đại diện.'); }
+  const ext=path.extname(target).toLowerCase();
+  res.setHeader('Cross-Origin-Resource-Policy','cross-origin');
+  res.setHeader('Cache-Control','public, max-age=86400');
+  res.type(avatarMimeTypes[ext]||'application/octet-stream');
+  return res.sendFile(target);
+}));
 router.use(['/auth/me','/auth/change-password','/me/profile','/me/invitations','/me/join-requests','/organizations','/invitations','/organization-link-requests','/admin'],authenticate);
 router.get('/auth/me',route(async(req,res)=>ok(res,await getUserProfile(req.user.userId))));
 router.get('/me/profile',route(async(req,res)=>ok(res,await getUserProfile(req.user.userId))));
@@ -112,6 +125,24 @@ router.patch('/me/profile',route(async(req,res)=>{
   const fields={fullName:'full_name',personType:'person_type',birthDate:'birth_date',phone:'phone',headline:'headline',biography:'biography',attributes:'attributes_json'};
   const entries=Object.entries(b); if(entries.length) await query(`UPDATE app.person_profiles SET ${entries.map(([k],i)=>`${fields[k]}=$${i+1}`).join(',')},updated_at=SYSUTCDATETIME() WHERE user_id=$${entries.length+1}`,[...entries.map(([k,v])=>k==='attributes'?JSON.stringify(v):v),req.user.userId]);
   ok(res,await getUserProfile(req.user.userId));
+}));
+router.post('/me/profile/avatar',avatarUpload,route(async(req,res)=>{
+  const file=await writeAvatarFile(req.file);
+  try {
+    const existing=(await query('SELECT avatar_storage_key FROM app.person_profiles WHERE user_id=$1',[req.user.userId])).rows[0];
+    await query('UPDATE app.person_profiles SET avatar_storage_key=$1,updated_at=SYSUTCDATETIME() WHERE user_id=$2',[file.key,req.user.userId]);
+    if(existing?.avatar_storage_key && existing.avatar_storage_key!==file.key) await discardAvatarFile(existing.avatar_storage_key);
+    return ok(res,await getUserProfile(req.user.userId));
+  } catch (err) {
+    await discardAvatarFile(file.key);
+    throw err;
+  }
+}));
+router.delete('/me/profile/avatar',route(async(req,res)=>{
+  const existing=(await query('SELECT avatar_storage_key FROM app.person_profiles WHERE user_id=$1',[req.user.userId])).rows[0];
+  await query('UPDATE app.person_profiles SET avatar_storage_key=NULL,updated_at=SYSUTCDATETIME() WHERE user_id=$1',[req.user.userId]);
+  if(existing?.avatar_storage_key) await discardAvatarFile(existing.avatar_storage_key);
+  return ok(res,await getUserProfile(req.user.userId));
 }));
 router.post('/auth/change-password',route(async(req,res)=>{
   const b=input(z.object({oldPassword:z.string().min(1).max(1000),newPassword:password}),req.body),ph=await hashPassword(b.newPassword);

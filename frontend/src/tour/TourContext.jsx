@@ -293,7 +293,7 @@ export function TourProvider({ children }) {
               Chào mừng bạn đến với LHU Vault!
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              Bạn muốn xem nhanh hướng dẫn các khu vực trên Trang chủ hay đi một vòng toàn bộ quy trình từ nhập minh chứng đến đối chiếu quy chế &amp; xuất e-Portfolio?
+              Bạn muốn xem nhanh hướng dẫn các khu vực trên Trang chủ hay đi một vòng toàn bộ quy trình từ nhập minh chứng đến đối chiếu quy chế &amp; xuất CV?
             </p>
             <div className="mt-5 flex flex-col gap-2">
               <button

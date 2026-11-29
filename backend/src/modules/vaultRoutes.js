@@ -24,26 +24,83 @@ const fileView = row => ({ id: row.id, evidenceFileId: row.id, evidenceId: row.i
 async function audit(read, actor, action, type, target) { await read('INSERT app.audit_events(actor_user_id,action_code,entity_type,entity_id) VALUES($1,$2,$3,$4)', [actor, action, type, String(target)]); }
 
 const templates = [
-  { id: 'Modern', code: 'Modern', name: 'Hiện đại' },
-  { id: 'Academic', code: 'Academic', name: 'Học thuật' },
-  { id: 'Minimalist', code: 'Minimalist', name: 'Tối giản' },
+  { id: 'olive-classic', code: 'olive-classic', name: 'Chuyên nghiệp Xanh rêu' },
+  { id: 'executive-slate', code: 'executive-slate', name: 'Doanh nhân Hiện đại' },
+  { id: 'sky-clean', code: 'sky-clean', name: 'Thanh lịch Xanh nhạt' },
+  { id: 'navy-ribbon', code: 'navy-ribbon', name: 'Năng động Xanh Navy' },
+  { id: 'warm-beige', code: 'warm-beige', name: 'Sang trọng Kem - Be' },
+  { id: 'creative-grid', code: 'creative-grid', name: 'Sáng tạo 1 cột' },
 ];
+const legacyTemplateMap = { Modern: 'olive-classic', Academic: 'executive-slate', Minimalist: 'sky-clean' };
+const validTemplateIds = new Set(templates.map(t => t.id));
+function normalizeTemplateCode(value) {
+  const mapped = legacyTemplateMap[value] || value;
+  return validTemplateIds.has(mapped) ? mapped : 'olive-classic';
+}
 const reservedSlugs = new Set(['admin','api','auth','system','login','settings','help','root','me','public','export-docx','download','cv','profile','default']);
+const layoutSchema = z.object({
+  left: z.array(z.string().max(40)).max(20).default([]),
+  right: z.array(z.string().max(40)).max(20).default([]),
+  hidden: z.array(z.string().max(40)).max(20).default([]),
+}).strict();
 const cvSchema = z.object({
   slug: z.string().trim().toLowerCase().max(100).nullable().optional(), 
-  templateId: z.string().trim().transform(val => ['Modern','Academic','Minimalist'].includes(val) ? val : 'Modern').default('Modern'),
+  templateId: z.string().trim().transform(normalizeTemplateCode).default('olive-classic'),
   isPublic: z.boolean().default(false), headline: z.string().trim().max(300).default(''), bio: z.string().max(20000).default(''),
-  selectedAchievementIds: z.array(z.number().int().positive()).max(300).default([]), showEmail: z.boolean().default(false), showPhone: z.boolean().default(false),
+  selectedAchievementIds: z.array(z.number().int().positive()).max(300).default([]),
+  showEmail: z.boolean().default(false),
+  showPhone: z.boolean().default(false),
+  showBirthDate: z.boolean().default(true),
+  showAddress: z.boolean().default(true),
+  showWebsite: z.boolean().default(true),
+  showAvatar: z.boolean().default(true),
+  layout: layoutSchema.nullable().optional(),
 }).strict();
 async function cvData(owner, cvId = null, isPublic = false) {
   const stored = (await query(`SELECT TOP(1) c.*,t.code AS template_code FROM app.cvs c LEFT JOIN app.cv_templates t ON t.id=c.template_id WHERE c.owner_user_id=$1 ${cvId ? 'AND c.id=$2' : ''} ORDER BY c.id`, cvId ? [owner, cvId] : [owner])).rows[0];
-  const contact = await one('SELECT u.email,p.full_name,p.phone,p.headline FROM app.users u LEFT JOIN app.person_profiles p ON p.user_id=u.id WHERE u.id=$1 AND u.account_status=\'ACTIVE\'', [owner]);
+  const contact = await one('SELECT u.email,p.full_name,p.phone,p.birth_date,p.headline,p.biography,p.avatar_storage_key,p.attributes_json FROM app.users u LEFT JOIN app.person_profiles p ON p.user_id=u.id WHERE u.id=$1 AND u.account_status=\'ACTIVE\'', [owner]);
   const selected = stored ? (await query(`SELECT a.*,t.name AS type_name FROM app.cv_achievements ca JOIN app.achievements a ON a.id=ca.achievement_id AND a.owner_user_id=ca.owner_user_id LEFT JOIN app.achievement_types t ON t.id=a.achievement_type_id WHERE ca.cv_id=$1 AND a.deleted_at IS NULL ORDER BY ca.sort_order,a.id`, [stored.id])).rows : [];
-  const settings = parseJson(stored?.public_contact_settings_json, { email: false, phone: false });
+  const rawSettings = parseJson(stored?.public_contact_settings_json, {});
+  const settings = {
+    email: rawSettings.email === true,
+    phone: rawSettings.phone === true,
+    birthDate: rawSettings.birthDate !== false,
+    address: rawSettings.address !== false,
+    website: rawSettings.website !== false,
+    avatar: rawSettings.avatar !== false,
+  };
   const content = parseJson(stored?.content_json);
-  return { profileId: stored?.id || null, id: stored?.id || null, slug: stored?.public_slug || null, isPublic: stored?.publication_status === 'PUBLIC', templateId: stored?.template_code || 'Modern', headline: content.headline || '', bio: stored?.introduction || '', showEmail: settings.email === true, showPhone: settings.phone === true,
-    contact: { fullName: contact.full_name || '', email: !isPublic || settings.email === true ? contact.email : '', phone: !isPublic || settings.phone === true ? contact.phone || '' : '' },
-    selectedAchievementIds: selected.map(a => a.id), achievements: isPublic ? selected.map(a => ({ id:a.id, achievementId:a.id,title:a.title,recognitionYear:Number(String(a.achieved_at).slice(0,4)),achievementDate:a.achieved_at,type:a.type_name || '',issuer:a.issuer || '' })) : (await query(`${achProjection} WHERE a.owner_user_id=$1 AND a.deleted_at IS NULL ORDER BY a.achieved_at DESC,a.id DESC`, [owner])).rows.map(achView),
+  const attrs = parseJson(contact.attributes_json, {});
+  const rawLayout = parseJson(stored?.template_config_json, null);
+  const layout = rawLayout && (Array.isArray(rawLayout.left) || Array.isArray(rawLayout.right)) ? rawLayout : null;
+  const templateId = normalizeTemplateCode(stored?.template_code);
+  return {
+    profileId: stored?.id || null,
+    id: stored?.id || null,
+    slug: stored?.public_slug || null,
+    isPublic: stored?.publication_status === 'PUBLIC',
+    templateId,
+    headline: content.headline || contact.headline || '',
+    bio: stored?.introduction ?? contact.biography ?? '',
+    showEmail: settings.email,
+    showPhone: settings.phone,
+    showBirthDate: settings.birthDate,
+    showAddress: settings.address,
+    showWebsite: settings.website,
+    showAvatar: settings.avatar,
+    layout,
+    profileAttributes: attrs,
+    contact: {
+      fullName: contact.full_name || '',
+      email: !isPublic || settings.email ? contact.email : '',
+      phone: !isPublic || settings.phone ? contact.phone || '' : '',
+      birthDate: !isPublic || settings.birthDate ? (contact.birth_date ? String(contact.birth_date).slice(0, 10) : '') : '',
+      address: !isPublic || settings.address ? attrs.address || '' : '',
+      website: !isPublic || settings.website ? attrs.website || '' : '',
+      avatarStorageKey: !isPublic || settings.avatar ? contact.avatar_storage_key || null : null,
+    },
+    selectedAchievementIds: selected.map(a => a.id),
+    achievements: isPublic ? selected.map(a => ({ id:a.id, achievementId:a.id,title:a.title,recognitionYear:Number(String(a.achieved_at).slice(0,4)),achievementDate:a.achieved_at,type:a.type_name || '',issuer:a.issuer || '' })) : (await query(`${achProjection} WHERE a.owner_user_id=$1 AND a.deleted_at IS NULL ORDER BY a.achieved_at DESC,a.id DESC`, [owner])).rows.map(achView),
   };
 }
 router.get('/public/cv/:slug', route(async(req,res)=>{
@@ -186,10 +243,10 @@ router.put('/me/cv',route(async(req,res)=>{
     if(!template)template={id:await insertId(client,'cv_templates','code,name,renderer_key','$1,$2,$1',[d.templateId,templates.find(t=>t.id===d.templateId).name])};
     const existing=(await read('SELECT TOP(1) id,public_slug FROM app.cvs WITH(UPDLOCK,HOLDLOCK) WHERE owner_user_id=$1 ORDER BY id',[req.user.userId])).rows[0];
     for(const key of selected) await ownAchievement(req.user.userId,key,false,read);
-    const settings=JSON.stringify({email:d.showEmail,phone:d.showPhone}), content=JSON.stringify({headline:d.headline});
+    const settings=JSON.stringify({email:d.showEmail,phone:d.showPhone,birthDate:d.showBirthDate,address:d.showAddress,website:d.showWebsite,avatar:d.showAvatar}), content=JSON.stringify({headline:d.headline}), layoutConfig=JSON.stringify(d.layout||{});
     let cvId=existing?.id;
-    if(existing)await read("UPDATE app.cvs SET public_slug=$2,template_id=$3,publication_status=$4,introduction=$5,content_json=$6,public_contact_settings_json=$7,published_at=CASE WHEN $4='PUBLIC' THEN SYSUTCDATETIME() ELSE NULL END,updated_at=SYSUTCDATETIME() WHERE id=$1",[cvId,slug||existing.public_slug,template.id,d.isPublic?'PUBLIC':'PRIVATE',d.bio,content,settings]);
-    else cvId=await insertId(client,'cvs','owner_user_id,title,public_slug,template_id,publication_status,introduction,content_json,public_contact_settings_json,published_at',"$1,N'CV cá nhân',$2,$3,$4,$5,$6,$7,CASE WHEN $4='PUBLIC' THEN SYSUTCDATETIME() ELSE NULL END",[req.user.userId,slug||randomUUID(),template.id,d.isPublic?'PUBLIC':'PRIVATE',d.bio,content,settings]);
+    if(existing)await read("UPDATE app.cvs SET public_slug=$2,template_id=$3,publication_status=$4,introduction=$5,content_json=$6,public_contact_settings_json=$7,template_config_json=$8,published_at=CASE WHEN $4='PUBLIC' THEN SYSUTCDATETIME() ELSE NULL END,updated_at=SYSUTCDATETIME() WHERE id=$1",[cvId,slug||existing.public_slug,template.id,d.isPublic?'PUBLIC':'PRIVATE',d.bio,content,settings,layoutConfig]);
+    else cvId=await insertId(client,'cvs','owner_user_id,title,public_slug,template_id,publication_status,introduction,content_json,public_contact_settings_json,template_config_json,published_at',"$1,N'CV cá nhân',$2,$3,$4,$5,$6,$7,$8,CASE WHEN $4='PUBLIC' THEN SYSUTCDATETIME() ELSE NULL END",[req.user.userId,slug||randomUUID(),template.id,d.isPublic?'PUBLIC':'PRIVATE',d.bio,content,settings,layoutConfig]);
     await read('DELETE FROM app.cv_achievements WHERE cv_id=$1',[cvId]);
     for(let i=0;i<selected.length;i++)await read('INSERT app.cv_achievements(cv_id,achievement_id,owner_user_id,sort_order) VALUES($1,$2,$3,$4)',[cvId,selected[i],req.user.userId,i]);
     await audit(read,req.user.userId,'CV_SAVE','cv',cvId);

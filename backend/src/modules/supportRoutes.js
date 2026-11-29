@@ -62,11 +62,24 @@ router.post('/ai/export-dossier-zip',route(async(req,res)=>{
 }));
 function xml(value){return String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;');}
 router.get('/me/cv/export-docx',route(async(req,res)=>{
-  const profile=await one('SELECT TOP(1) c.*,p.full_name FROM app.cvs c JOIN app.person_profiles p ON p.user_id=c.owner_user_id WHERE c.owner_user_id=$1 ORDER BY c.id',[req.user.userId]);
+  const profile=await one('SELECT TOP(1) c.*,p.full_name,p.phone,p.birth_date,p.attributes_json FROM app.cvs c JOIN app.person_profiles p ON p.user_id=c.owner_user_id WHERE c.owner_user_id=$1 ORDER BY c.id',[req.user.userId]);
   const items=(await query('SELECT a.title,a.achieved_at FROM app.cv_achievements ca JOIN app.achievements a ON a.id=ca.achievement_id WHERE ca.cv_id=$1 AND a.owner_user_id=$2 AND a.deleted_at IS NULL ORDER BY ca.sort_order',[profile.id,req.user.userId])).rows;
-  const paragraphs=[profile.full_name,parseJson(profile.content_json).headline||'',profile.introduction||'',...items.map(a=>`${a.title} (${a.achieved_at})`)];
+  const attrs=parseJson(profile.attributes_json,{});
+  const paragraphs=[
+    profile.full_name,
+    parseJson(profile.content_json).headline||'',
+    [profile.phone, attrs.address, attrs.website].filter(Boolean).join(' · '),
+    attrs.objective || profile.introduction || '',
+    ...(Array.isArray(attrs.experiences)&&attrs.experiences.length ? ['KINH NGHIỆM & HOẠT ĐỘNG', ...attrs.experiences.map(e=>`${e.role||''} - ${e.organization||''} (${e.period||''}): ${e.description||''}`)] : []),
+    ...(Array.isArray(attrs.educations)&&attrs.educations.length ? ['HỌC VẤN', ...attrs.educations.map(e=>`${e.school||''} - ${e.major||''} (${e.period||''}) ${e.details||''}`)] : []),
+    ...(Array.isArray(attrs.skills)&&attrs.skills.length ? ['KỸ NĂNG', attrs.skills.map(s=>s.name).filter(Boolean).join(', ')] : []),
+    ...(Array.isArray(attrs.languages)&&attrs.languages.length ? ['NGÔN NGỮ', attrs.languages.map(l=>`${l.name||''} (${l.level||''})`).join(', ')] : []),
+    ...(Array.isArray(attrs.certificates)&&attrs.certificates.length ? ['CHỨNG CHỈ', ...attrs.certificates.map(c=>`${c.name||''}${c.issuer?` - ${c.issuer}`:''}${c.year?` (${c.year})`:''}`)] : []),
+    ...(Array.isArray(attrs.hobbies)&&attrs.hobbies.length ? ['SỞ THÍCH', attrs.hobbies.join(', ')] : []),
+    ...(items.length ? ['THÀNH TÍCH', ...items.map(a=>`${a.title} (${a.achieved_at})`)] : []),
+  ].filter(Boolean);
   const zip=new PizZip();zip.file('[Content_Types].xml','<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');zip.file('_rels/.rels','<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
   zip.file('word/document.xml',`<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.map(p=>`<w:p><w:r><w:t xml:space="preserve">${xml(p)}</w:t></w:r></w:p>`).join('')}<w:sectPr/></w:body></w:document>`);
-  res.attachment('CV-ca-nhan.docx').type('application/vnd.openxmlformats-officedocument.wordprocessingml.document').send(zip.generate({type:'nodebuffer'}));
+  res.attachment('cv.docx').type('application/vnd.openxmlformats-officedocument.wordprocessingml.document').send(zip.generate({type:'nodebuffer'}));
 }));
 export default router;

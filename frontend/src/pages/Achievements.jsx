@@ -389,7 +389,7 @@ export function Achievements() {
   }
 
   return (
-    <Page title="Kho thành tích" description="Lưu những dấu mốc và minh chứng của bạn để đối chiếu quy chế hoặc tạo e-Portfolio." actions={pageActions}>
+    <Page title="Kho thành tích" description="Lưu những dấu mốc và minh chứng của bạn để đối chiếu quy chế hoặc tạo CV." actions={pageActions}>
       <ErrorMessage error={error} />
       {archiveNotice && <div className="vault-summary mb-4">
         <p role="status">{archiveNotice.permanent ? archiveNotice.title : `Đã chuyển ${archiveNotice.title || 'thành tích'} vào thùng rác.`}</p>

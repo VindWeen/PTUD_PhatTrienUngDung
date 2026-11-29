@@ -7,7 +7,7 @@ export const PAGE_TOUR_LABELS = {
   'regulations-list': 'Kho quy chế',
   'regulations-detail': 'Chi tiết quy chế',
   'profile-personal': 'Hồ sơ cá nhân',
-  'profile-cv': 'e-Portfolio (Hồ sơ số)',
+  'profile-cv': 'CV cá nhân',
   'profile-security': 'Bảo mật tài khoản',
   reports: 'Thống kê & Báo cáo',
   'organizations-list': 'Danh sách tổ chức',
@@ -46,7 +46,7 @@ export function getOverviewSteps({ isAdmin = false, isMobile = false } = {}) {
       popover: {
         title: 'Chào mừng đến với LHU Vault',
         description:
-          'Hệ thống giúp bạn lưu trữ thành tích & minh chứng, đối chiếu quy chế tự động bằng AI, theo dõi mục tiêu KPI và xuất e-Portfolio công khai.',
+          'Hệ thống giúp bạn lưu trữ thành tích & minh chứng, đối chiếu quy chế tự động bằng AI, theo dõi mục tiêu KPI và xuất CV công khai.',
       },
     },
     {
@@ -95,7 +95,7 @@ export function getOverviewSteps({ isAdmin = false, isMobile = false } = {}) {
       popover: {
         title: '4 Lối tắt thao tác nhanh',
         description:
-          'Truy cập 1 chạm vào Kho thành tích, Đối chiếu quy chế, e-Portfolio cá nhân và Mục tiêu.',
+          'Truy cập 1 chạm vào Kho thành tích, Đối chiếu quy chế, CV cá nhân và Mục tiêu.',
         side: 'top',
         align: 'center',
       },
@@ -186,9 +186,9 @@ export function getDemoFlowSteps({ canCheckOrg = false } = {}) {
       element: '[data-tour="cv-preview"]',
       fallbackElement: '[data-tour="profile-tabs"]',
       popover: {
-        title: '6/7 · Hồ sơ số (e-Portfolio) & Mã QR',
+        title: '6/7 · CV trực tuyến & Mã QR',
         description:
-          'Chọn thành tích nổi bật, đổi 3 mẫu CV (Hồ sơ chuẩn, Học thuật, Tối giản), xem trước tức thời, xuất file Word (.docx) và chia sẻ mã QR.',
+          'Chọn 6 mẫu CV thiết kế sẵn, kéo thả bố cục, bổ sung thông tin trực tiếp, xuất PDF và chia sẻ mã QR.',
         side: 'left',
       },
     },
@@ -220,7 +220,7 @@ export const PAGE_TOURS = {
       element: '[data-tour="dash-shortcuts"]',
       popover: {
         title: '4 Lối tắt thao tác nhanh',
-        description: 'Chuyển thẳng tới Kho thành tích, Đối chiếu quy chế, e-Portfolio hoặc Mục tiêu.',
+        description: 'Chuyển thẳng tới Kho thành tích, Đối chiếu quy chế, CV cá nhân hoặc Mục tiêu.',
         side: 'top',
       },
     },
@@ -452,8 +452,8 @@ export const PAGE_TOURS = {
     {
       element: '[data-tour="profile-tabs"]',
       popover: {
-        title: '3 Tab Hồ sơ, e-Portfolio & Bảo mật',
-        description: 'Chuyển nhanh giữa Thông tin cá nhân, Thiết kế e-Portfolio và Đổi mật khẩu.',
+        title: '3 Tab Hồ sơ, CV & Bảo mật',
+        description: 'Chuyển nhanh giữa Thông tin cá nhân, Thiết kế CV và Đổi mật khẩu.',
         side: 'bottom',
       },
     },
@@ -461,7 +461,7 @@ export const PAGE_TOURS = {
       element: '[data-tour="profile-identity"]',
       popover: {
         title: 'Thẻ định danh cá nhân',
-        description: 'Xem nhanh vai trò (Sinh viên/Giảng viên), đơn vị trực thuộc và nút chuyển nhanh sang e-Portfolio.',
+        description: 'Xem nhanh vai trò (Sinh viên/Giảng viên), đơn vị trực thuộc và nút chuyển nhanh sang thiết kế CV.',
         side: 'right',
       },
     },
@@ -478,32 +478,32 @@ export const PAGE_TOURS = {
     {
       element: '[data-tour="profile-tabs"]',
       popover: {
-        title: 'Tab e-Portfolio (Hồ sơ thành tích số)',
-        description: 'Nơi cấu hình và xuất bản hồ sơ thành tích công khai của riêng bạn.',
+        title: 'Tab CV cá nhân',
+        description: 'Nơi thiết kế, kéo thả bố cục và xuất bản CV công khai của riêng bạn.',
         side: 'bottom',
       },
     },
     {
       element: '[data-tour="cv-config"]',
       popover: {
-        title: 'Tùy chỉnh URL, Mẫu CV & Chọn thành tích',
-        description: 'Đặt link /cv/ten-ban, chọn 1 trong 3 mẫu giao diện, cài đặt quyền riêng tư và tích chọn thành tích hiển thị.',
+        title: 'Ngăn kéo Mẫu CV, Bố cục & Thông tin',
+        description: 'Chọn 1 trong 6 mẫu giao diện, bật/tắt khối mục hoặc bổ sung thông tin cá nhân đồng bộ 2 chiều.',
         side: 'right',
       },
     },
     {
       element: '[data-tour="cv-actions"]',
       popover: {
-        title: 'Lưu, Xuất Word (.docx) & Mã QR',
-        description: 'Lưu cấu hình, tải file Word (.docx), sao chép link hoặc mở Modal Mã QR để quét trên điện thoại.',
+        title: 'Chia sẻ, In PDF & Lưu CV',
+        description: 'Cài đặt link /cv/ten-ban, mã QR, in/lưu PDF và lưu cấu hình CV.',
         side: 'top',
       },
     },
     {
       element: '[data-tour="cv-preview"]',
       popover: {
-        title: 'Xem trước tức thời (Live Preview)',
-        description: 'Mọi thay đổi được cập nhật ngay bên phải; các tệp minh chứng gốc luôn được bảo mật.',
+        title: 'Xem trước toàn trang & Kéo thả trực tiếp',
+        description: 'Bản xem trước khổ A4 cập nhật tức thời; bạn có thể kéo thả sắp xếp các mục trực tiếp trên trang CV.',
         side: 'left',
       },
     },

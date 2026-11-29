@@ -8,6 +8,7 @@ import { useTheme } from '../hooks/useTheme';
 import GlobalSearch from '../components/common/GlobalSearch';
 import { TourProvider } from '../tour/TourContext';
 import TourMenuButton from '../tour/TourMenuButton';
+import { getAvatarUrl } from '../utils/profileData';
 
 const roleLabels = { 
   MEMBER: 'Thành viên', 
@@ -58,7 +59,15 @@ function MainLayoutContent() {
                 </button>
                 <Link to="/me/profile" className="workspace-user">
                   <span className="workspace-avatar">
-                    <UserRound size={18} />
+                    {(user.avatarStorageKey || user.avatar_storage_key) ? (
+                      <img
+                        src={getAvatarUrl(user.avatarStorageKey || user.avatar_storage_key)}
+                        alt={user.fullName || 'Ảnh đại diện'}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <UserRound size={18} />
+                    )}
                   </span>
                   <span>
                     <strong>{user.fullName || user.email}</strong>
