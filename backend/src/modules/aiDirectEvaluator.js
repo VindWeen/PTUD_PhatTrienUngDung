@@ -85,7 +85,7 @@ export async function evaluateDirectWithAI({
   }
 
   const formattedAchievements = formatAchievementsForPrompt(achievements);
-  const validAchievementIds = new Set(formattedAchievements.map((a) => a.id));
+  const validAchievementsById = new Map(formattedAchievements.map((a) => [a.id, a]));
 
   const systemPrompt = [
     'Bạn là trợ lý đối chiếu hồ sơ thi đua & thành tích cá nhân.',
@@ -132,11 +132,13 @@ export async function evaluateDirectWithAI({
       );
     }
 
-    // Lọc bỏ achievement_id bịa đặt nếu có (chỉ giữ ID thực sự tồn tại trong danh sách đầu vào)
-    const sanitizedMatches = parsed.data.matched_achievements.map((item) => ({
-      ...item,
-      achievement_id: item.achievement_id && validAchievementIds.has(item.achievement_id) ? item.achievement_id : null,
-    }));
+    // Lọc bỏ hoàn toàn các thành tích ảo không tồn tại trong kho thật của người dùng
+    const sanitizedMatches = parsed.data.matched_achievements
+      .filter((item) => item.achievement_id && validAchievementsById.has(item.achievement_id))
+      .map((item) => ({
+        ...item,
+        title: validAchievementsById.get(item.achievement_id).title || item.title,
+      }));
 
     return {
       ...parsed.data,

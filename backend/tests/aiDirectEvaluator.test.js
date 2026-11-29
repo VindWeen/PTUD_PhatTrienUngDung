@@ -53,8 +53,9 @@ test('evaluateDirectWithAI validates output and strips hallucinated achievement_
 
   assert.equal(result.conclusion, 'NOT_MET');
   assert.equal(result.advisory, true);
+  assert.equal(result.matched_achievements.length, 1);
   assert.equal(result.matched_achievements[0].achievement_id, 10);
-  assert.equal(result.matched_achievements[1].achievement_id, null);
+  assert.equal(result.matched_achievements[0].title, 'Bài báo Scopus Q2');
   assert.equal(result.source_mode, 'SOURCE_DOCUMENT');
 });
 
