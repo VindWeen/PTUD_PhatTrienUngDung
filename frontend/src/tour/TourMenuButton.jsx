@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Compass, HelpCircle, MapPin, RotateCcw, Sparkles } from 'lucide-react';
+import { HelpCircle, MapPin, RotateCcw, Sparkles } from 'lucide-react';
 import { useTour } from './TourContext';
 
 export default function TourMenuButton() {
@@ -96,21 +96,6 @@ export default function TourMenuButton() {
                 <strong className="block font-bold">Khám phá toàn hệ thống</strong>
                 <span className="block text-[11px] text-slate-500 dark:text-slate-400">
                   7 bước xuyên suốt các phân hệ chính
-                </span>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => runAction(tour.startOverviewTour)}
-              className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left text-xs hover:bg-[#eaf1fb] dark:hover:bg-slate-800 transition-colors"
-            >
-              <Compass size={16} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span>
-                <strong className="block font-bold">Tour tổng quan Trang chủ</strong>
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                  Giới thiệu bố cục &amp; công cụ chung
                 </span>
               </span>
             </button>

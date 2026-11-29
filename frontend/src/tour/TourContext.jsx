@@ -298,18 +298,18 @@ export function TourProvider({ children }) {
             <div className="mt-5 flex flex-col gap-2">
               <button
                 type="button"
-                onClick={startOverviewTour}
+                onClick={startDemoTour}
                 className="soft-btn-primary w-full justify-center"
               >
-                Bắt đầu hướng dẫn Trang chủ (~1 phút)
+                <Sparkles size={15} className="text-amber-300" />
+                <span>Khám phá toàn hệ thống (7 bước)</span>
               </button>
               <button
                 type="button"
-                onClick={startDemoTour}
+                onClick={startOverviewTour}
                 className="soft-btn-secondary w-full justify-center"
               >
-                <Sparkles size={15} className="text-[#d99b00]" />
-                <span>Khám phá toàn hệ thống (7 bước)</span>
+                Bắt đầu hướng dẫn Trang chủ (~1 phút)
               </button>
               <button
                 type="button"
