@@ -180,30 +180,52 @@
   gap: 22px; 
 }
 
-/* Hero Banner with LHU Navy-Blue Gradient and Gold Accent */
+/* Hero Banner with Warm Cream & Caramel Cloud Backdrop */
 .dash-hero { 
   min-height: 250px; 
   border-radius: 28px; 
-  background: linear-gradient(135deg, #154696 0%, #0f3573 100%); 
-  border: 1px solid #0f3573;
-  color: #ffffff;
+  background: #ebe2d2; 
+  border: 1px solid #dfd3bd;
+  color: #0f2347;
   position: relative; 
   overflow: hidden; 
   display: flex;
   align-items: center;
-  box-shadow: 0 8px 24px rgba(21, 70, 150, 0.16);
+  box-shadow: 0 6px 20px rgba(15, 35, 71, 0.05);
 }
 
 .dash-hero-backdrop {
   position: absolute;
-  right: -30px;
-  top: -20px;
-  bottom: -20px;
-  width: 50%;
-  background: radial-gradient(circle at 70% 40%, rgba(217, 155, 0, 0.28), rgba(15, 53, 115, 0.1));
-  border-radius: 55% 0 0 50% / 50% 0 0 50%;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 47%;
+  background: #b18236;
+  border-radius: 0;
   z-index: 1;
   pointer-events: none;
+}
+
+.dash-hero-backdrop::before {
+  content: '';
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 9999px;
+  background: #b18236;
+  left: -115px;
+  top: 14%;
+}
+
+.dash-hero-backdrop::after {
+  content: '';
+  position: absolute;
+  width: 190px;
+  height: 190px;
+  border-radius: 9999px;
+  background: #b18236;
+  left: -55px;
+  top: -65px;
 }
 
 .dash-hero-copy { 
@@ -218,12 +240,12 @@
   line-height: 1.22; 
   font-weight: 800; 
   letter-spacing: -0.025em; 
-  color: #ffffff;
+  color: #0f2347;
 }
 .dash-hero p { 
   max-width: 380px; 
   margin-top: 10px; 
-  color: rgba(255, 255, 255, 0.88); 
+  color: #475569; 
   font-size: 0.88rem; 
   line-height: 1.55; 
 }
@@ -234,14 +256,14 @@
   margin-top: 22px; 
   padding: 9px 18px;
   border-radius: 9999px;
-  background: #d99b00;
+  background: #154696;
   color: #ffffff; 
   font-size: 0.82rem; 
   font-weight: 700; 
   transition: all 0.2s ease;
 }
 .dash-hero-btn:hover {
-  background: #b88200;
+  background: #0f3573;
   transform: translateY(-1px);
 }
 
@@ -264,16 +286,16 @@
   filter: drop-shadow(0 12px 24px rgba(70, 40, 10, 0.18));
 }
 
-/* Thẻ Tổng quan hồ sơ (AI metrics - Soft Ice Cyan Card) */
+/* Thẻ Tổng quan hồ sơ (LHU Soft Blue Card) */
 .dash-summary { 
   border-radius: 28px; 
-  background: #d5eff2; 
-  border: 1px solid #c2e5e9;
+  background: linear-gradient(180deg, #eff5fd 0%, #e4eefb 100%); 
+  border: 1px solid #bfd4f5;
   padding: 26px 28px; 
   display: flex; 
   flex-direction: column; 
   justify-content: space-between;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
+  box-shadow: 0 4px 20px rgba(21, 70, 150, 0.05);
 }
 
 .dash-summary-header h2 { 
@@ -797,7 +819,7 @@
   background: #fff;
 }
 .dark .vault-item { border-color: #475569; background: #1e293b; }
-.dark .dash-summary-footer { color: #99f6e4; }
+.dark .dash-summary-footer { color: #93c5fd; }
 .dark .cal-btn-today { color: #e2e8f0; border-color: #64748b; }
 .dark .vault-empty { color: #cbd5e1; border-color: #475569; }
 
@@ -1224,6 +1246,26 @@ input[type="checkbox"], input[type="radio"] { accent-color: #154696; }
   color: #94a3b8;
 }
 
+.dark .dash-hero {
+  background: #231e16;
+  border-color: #443827;
+  color: #f8fafc;
+}
+.dark .dash-hero-backdrop,
+.dark .dash-hero-backdrop::before,
+.dark .dash-hero-backdrop::after {
+  background: #8a6224;
+}
+.dark .dash-hero h2 {
+  color: #fef3c7;
+}
+.dark .dash-hero p {
+  color: #e2e8f0;
+}
+.dark .dash-hero-btn {
+  background: #2563eb;
+}
+
 .dark .dash-summary {
   background: #172c4d;
   border-color: #0f3573;
@@ -1232,7 +1274,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: #154696; }
   color: #93c5fd;
 }
 .dark .dash-summary-header p {
-  color: #99f6e4;
+  color: #cbd5e1;
 }
 .dark .metric-header {
   color: #d4e2f7;
