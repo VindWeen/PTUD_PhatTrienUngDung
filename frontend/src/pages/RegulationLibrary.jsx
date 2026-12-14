@@ -2,6 +2,7 @@ import React, { Fragment, useCallback, useEffect, useState } from 'react';
 import VaultModal from '../components/common/VaultDialog';
 import { formatRegulationOperator } from './regulationRule';
 import { DRAWER_TOURS } from '../tour/tourSteps';
+import { useBackgroundJobs } from '../context/BackgroundJobsContext';
 import { deduplicateAssessmentContexts } from './assessmentSelection';
 import RegulationRuleDescription from './RegulationRuleDescription';
 import VaultTabs from '../components/common/VaultTabs';
@@ -667,7 +668,7 @@ export default function RegulationLibrary() {
   }
   function closeInspector() { navigate('/regulations'); }
   const [creatingDoc, setCreatingDoc] = useState(false);
-  const [regIngest, setRegIngest] = useState({ running: false, processed: 0, total: 0, awards: [], failures: [] });
+  const { regIngest, startRegIngest, resetRegIngest, regulationSyncTick, pushToast } = useBackgroundJobs();
   const [regDragging, setRegDragging] = useState(false);
   const [creatingVersion, setCreatingVersion] = useState(false);
   const [newDoc, setNewDoc] = useState({ code: '', name: '', owner_organization_id: '' });
@@ -699,7 +700,7 @@ export default function RegulationLibrary() {
       setError(null);
       setMessage('');
       await fn();
-      if (msg) setMessage(msg);
+      if (msg) pushToast({ type: 'success', title: msg });
       return true;
     } catch (err) {
       setError(err);
@@ -707,7 +708,7 @@ export default function RegulationLibrary() {
     } finally {
       setBusy(n => n - 1);
     }
-  }, []);
+  }, [pushToast]);
 
   useEffect(() => {
     action(async () => {
@@ -815,27 +816,14 @@ export default function RegulationLibrary() {
     return categorize(d) === categoryFilter;
   };
 
+  useEffect(() => {
+    if (regulationSyncTick > 0) reload();
+  }, [regulationSyncTick]);
+
   async function handleAutoIngestFiles(fileList) {
-    const files = Array.from(fileList || []).slice(0, 10);
-    if (!files.length || regIngest.running) return;
     setError(null);
     setMessage('');
-    setRegIngest({ running: true, processed: 0, total: files.length, awards: [], failures: [] });
-    const awards = [];
-    const failures = [];
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      try {
-        const fd = new FormData();
-        fd.append('file', file);
-        const res = await api('/regulations/auto-ingest', 'POST', fd, { timeout: 180000 });
-        awards.push(...(res.awardsCreated || []).map(a => ({ ...a, sourceFilename: res.sourceFilename || file.name })));
-      } catch (err) {
-        failures.push({ name: file.name, message: err?.message || 'Không thể tách quy chế.' });
-      }
-      setRegIngest({ running: i + 1 < files.length, processed: i + 1, total: files.length, awards: [...awards], failures: [...failures] });
-    }
-    if (awards.length) await reload();
+    await startRegIngest(fileList);
   }
 
   const pageActions = (
@@ -852,7 +840,7 @@ export default function RegulationLibrary() {
         data-tour="regulations-add"
         className={button} 
         disabled={busy > 0} 
-        onClick={() => { setRegIngest({ running: false, processed: 0, total: 0, awards: [], failures: [] }); setCreatingDoc(true); }}
+        onClick={() => { resetRegIngest(); setCreatingDoc(true); }}
       >
         <Plus size={16} />
         <span>Thêm quy chế</span>
@@ -1582,7 +1570,7 @@ export default function RegulationLibrary() {
           drawer
           drawerTourSteps={DRAWER_TOURS['regulation-drawer']}
           open={creatingDoc}
-          onClose={() => { if (!busy && !regIngest.running) setCreatingDoc(false); }}
+          onClose={() => { if (!busy) setCreatingDoc(false); }}
           title="Thêm quy chế mới"
         >
           {creatingDoc && <div className="space-y-4">
@@ -1615,6 +1603,11 @@ export default function RegulationLibrary() {
                     <span>{regIngest.running ? 'Đang xử lý...' : 'Hoàn tất:'} {regIngest.processed}/{regIngest.total} tệp</span>
                     <span className="text-[#154696] dark:text-blue-300">+{regIngest.awards.length} danh hiệu</span>
                   </div>
+                  {regIngest.running && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Bạn có thể đóng ngăn kéo hoặc chuyển trang khác — hệ thống vẫn tách ngầm và thông báo ở góc dưới phải khi hoàn tất.
+                    </p>
+                  )}
                   {regIngest.awards.length > 0 && (
                     <ul className="space-y-1">
                       {regIngest.awards.map(a => (

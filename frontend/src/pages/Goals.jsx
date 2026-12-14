@@ -5,6 +5,7 @@ import NumberedPagination from '../components/common/NumberedPagination';
 import { ArrowRight, Plus, Trash2, Pencil, X, CheckCircle2, Link2 } from 'lucide-react';
 import { api, array } from '../services/vaultApi';
 import { useCollection } from '../hooks/useCollection';
+import { useBackgroundJobs } from '../context/BackgroundJobsContext';
 import { useLoad } from '../hooks/useLoad';
 import { Page } from '../components/common/VaultPage';
 import { ErrorMessage, Field, Empty, Load, DateText, StatusBadge, displayLabel } from '../components/common/VaultPrimitives';
@@ -33,7 +34,7 @@ export function Goals() {
   const [editForm, setEditForm] = useState(emptyGoalForm);
   const [savingEdit, setSavingEdit] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
-  const [notice, setNotice] = useState('');
+  const { pushToast } = useBackgroundJobs();
   const detailRequest = useRef(0);
 
   const lecturerPresets = [
@@ -157,12 +158,13 @@ export function Goals() {
 
   async function deleteGoal() {
     if (deleting || !detail || !confirmDelete) return;
-    setDeleting(true); setError(null); setNotice('');
+    setDeleting(true); setError(null);
     try {
+      const deletedTitle = detail.title;
       try { await api('/kpi/goals/' + detail.id, 'DELETE'); }
       catch (err) { if (err.status !== 404) throw err; }
       closeGoal();
-      setNotice('Đã xóa mục tiêu.');
+      pushToast({ type: 'success', title: 'Đã xóa mục tiêu', message: deletedTitle || '' });
       if (page > 1 && goalList.length <= 1) setPage(page - 1);
       else await state.reload();
     } catch (err) { setError(err); }
@@ -203,7 +205,6 @@ export function Goals() {
   return (
     <Page title="Mục tiêu" description="Theo dõi tiến độ hoàn thành các mục tiêu cá nhân và các tiêu chí còn thiếu từ đối chiếu quy chế." actions={addButton}>
       <ErrorMessage error={error} />
-      {notice && <p role="status" className="vault-meta">{notice}</p>}
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4" aria-label="Bộ lọc mục tiêu" data-tour="goals-filters">
         <div className="flex flex-wrap items-center gap-1.5">

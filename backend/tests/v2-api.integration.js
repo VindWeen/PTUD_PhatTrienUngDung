@@ -62,7 +62,7 @@ test('V2 HTTP: personal vault, files, private/public CV, organization consent, c
       const run=await call('/ai/evaluations/structured',{method:'POST',data:{regulation_version_id:version.id,evaluation_date:'2026-11-15'},expected:201});
       const response=await call('/ai/export-dossier-zip',{method:'POST',data:{runId:run.id},raw:true});
       const zip=new PizZip(Buffer.from(await response.arrayBuffer()));
-      assert.ok(zip.file('ket-qua-kham.json'));
+      assert.equal(zip.file('ket-qua-kham.json'), null);
       const evidence=zip.file(/minh-chung\.pdf$/);assert.equal(evidence.length,1);assert.match(evidence[0].asText(),/%PDF/);
       await call('/ai/export-dossier-zip',{method:'POST',data:{runId:run.id},session:b,expected:404});
     });

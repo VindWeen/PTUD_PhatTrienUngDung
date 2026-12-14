@@ -14,6 +14,24 @@ import { ErrorMessage, Field, Empty, Load, DateText, conclusionLabel } from '../
 import { input, button, secondary, panel } from '../components/common/vaultStyles';
 import { localDay } from '../components/calendar/calendarDates';
 
+const PERSON_TYPE_LABELS = {
+  STUDENT: 'Sinh viên',
+  LECTURER: 'Giảng viên',
+  STAFF: 'Nhân viên',
+  OTHER: 'Khác',
+};
+
+function notApplicableHint(versionData) {
+  let raw = versionData?.applicability;
+  if (!raw && versionData?.applicability_json) {
+    try { raw = typeof versionData.applicability_json === 'string' ? JSON.parse(versionData.applicability_json) : versionData.applicability_json; }
+    catch { raw = null; }
+  }
+  const types = Array.isArray(raw?.person_types) ? raw.person_types : [];
+  const labels = types.map(code => PERSON_TYPE_LABELS[code] || code).filter(Boolean);
+  return labels.length ? `Không thuộc đối tượng áp dụng: ${labels.join(', ')}` : 'Không thuộc đối tượng áp dụng';
+}
+
 function missingText(details) {
   if (!details) return '';
   if (typeof details === 'string') return details;
@@ -708,6 +726,11 @@ export function Discovery() {
               {!(displayRun || displayVersion) ? <p role="status" className="vault-meta mt-3">Đang tải chi tiết…</p> : <>
               {displayRun && <div className="assessment-run-header">
                 <AssessmentBadge run={displayRun} />
+                {displayRun.conclusion === 'NOT_APPLICABLE' && (
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                    {notApplicableHint(displayVersion || version)}
+                  </p>
+                )}
                 <p className="vault-meta">Ngày xét <DateText value={displayRun.evaluation_date} />{displayRun.completed_at && ' · Chạy lúc ' + new Date(displayRun.completed_at).toLocaleString('vi-VN')}</p>
                 {(String(displayRun.evaluation_date).slice(0, 10) !== date || displayRun.stale || previousRun?.key === key) && <p className="vault-meta">
                   {displayRun.stale ? 'Hồ sơ đã thay đổi. Hãy chạy lại để cập nhật kết quả.' : 'Đang hiển thị kết quả lần trước.'}
@@ -734,7 +757,7 @@ export function Discovery() {
                     <div className="vault-meta mt-1"><RegulationRuleDescription rule={criterion?.rule || criterion?.rule_json} catalog={catalog.data?.achievementTypes} coverageStatus={criterion?.coverage_status} /></div>
                     {row?.actual_value != null && <p className="vault-meta">Hồ sơ ghi nhận: {row.actual_value} {row.measure_unit}</p>}
                     {criterion?.source_reference && <p className="vault-meta">Căn cứ: {criterion.source_reference}</p>}
-                    {row && missingText(row.missing_details) && <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">{missingText(row.missing_details)}</p>}
+                    {row && row.conclusion !== 'MET' && missingText(row.missing_details) && <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">{missingText(row.missing_details)}</p>}
                     {!!row?.evidence_files?.length && (() => {
                       const files = row.evidence_files;
                       const isExpanded = Boolean(expandedEvidence[row.id]);

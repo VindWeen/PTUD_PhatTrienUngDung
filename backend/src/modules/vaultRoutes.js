@@ -7,18 +7,23 @@ import { query, withTransaction, route, ok, id, body, parseJson, insertId, one, 
 import { upload, validateFile, writeFile, discardFile, filePath, avatarUpload, validateAvatarFile } from './files.js';
 import { extractCertificateInfo, analyzeCvTemplateImage, analyzeCvTemplateHtml, normalizeCustomTemplateConfig, sanitizeAiHtml, sanitizeAiCss } from './vision.js';
 import { syncAchievementLinkedKpis } from './kpiAutoSync.js';
-import { NotFoundError, ForbiddenError, ValidationError } from '../utils/errors.js';
+import { NotFoundError, ForbiddenError, ValidationError, ConflictError } from '../utils/errors.js';
 
 const router = Router();
 const nullableText = max => z.string().trim().max(max).nullable().optional();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value);
-const achSchema = z.object({ title: z.string().trim().min(1).max(300), description: nullableText(20000), achievedAt: day, achievementTypeId: z.number().int().positive().nullable().optional(), issuer: nullableText(300), levelCode: nullableText(80), attributes: z.record(z.unknown()).optional() }).strict();
+const achSchema = z.object({ title: z.string().trim().min(1).max(300), description: nullableText(20000), achievedAt: day, achievementTypeId: z.number().int().positive().nullable().optional(), issuer: nullableText(300), levelCode: nullableText(80), attributes: z.record(z.unknown()).optional(), aiOrigin: z.boolean().optional(), aiConfidence: z.enum(['HIGH', 'MEDIUM', 'LOW']).nullable().optional() }).strict();
 function achView(row) {
   return { id: row.id, achievementId: row.id, title: row.title, description: row.description || '', achievedAt: row.achieved_at, achievementDate: row.achieved_at, recognitionYear: Number(String(row.achieved_at).slice(0,4)), achievementTypeId: row.achievement_type_id, typeName: row.type_name || '', issuer: row.issuer || '', levelCode: row.level_code || '', attributes: parseJson(row.attributes_json), aiOrigin: Boolean(row.ai_origin), aiConfidence: row.ai_confidence || null, aiReviewedAt: row.ai_reviewed_at || null, deletedAt: row.deleted_at, createdAt: row.created_at, updatedAt: row.updated_at, evidenceCount: row.evidence_count || 0 };
 }
 const achProjection = `SELECT a.*,t.name AS type_name,(SELECT COUNT(*) FROM app.evidence_files f WHERE f.achievement_id=a.id AND f.deleted_at IS NULL) AS evidence_count FROM app.achievements a LEFT JOIN app.achievement_types t ON t.id=a.achievement_type_id`;
 async function ownAchievement(userId, achievementId, includeDeleted = false, read = query) {
   return one(`${achProjection} WHERE a.id=$1 AND a.owner_user_id=$2 ${includeDeleted ? '' : 'AND a.deleted_at IS NULL'}`, [achievementId, userId], read);
+}
+async function findDuplicateEvidence(userId, hash, excludeAchievementId = null, read = query) {
+  if (!hash) return null;
+  const sql = `SELECT TOP(1) f.id, f.achievement_id, f.original_filename, a.title FROM app.evidence_files f JOIN app.achievements a ON a.id=f.achievement_id WHERE f.owner_user_id=$1 AND f.deleted_at IS NULL AND a.deleted_at IS NULL AND f.sha256=$2${excludeAchievementId ? ' AND f.achievement_id<>$3' : ''}`;
+  return (await read(sql, excludeAchievementId ? [userId, hash, excludeAchievementId] : [userId, hash])).rows[0] || null;
 }
 const fileView = row => ({ id: row.id, evidenceFileId: row.id, evidenceId: row.id, achievementId: row.achievement_id, originalFileName: row.original_filename, mimeType: row.mime_type, fileSize: row.byte_size, createdAt: row.created_at });
 async function audit(read, actor, action, type, target) { await read('INSERT app.audit_events(actor_user_id,action_code,entity_type,entity_id) VALUES($1,$2,$3,$4)', [actor, action, type, String(target)]); }
@@ -122,6 +127,9 @@ router.use(authenticate);
 
 router.post('/achievements/ai-extract', upload, route(async(req,res)=>{
   const file=validateFile(req.file);
+  const excludeId=/^\d+$/.test(String(req.body?.achievementId||''))?Number(req.body.achievementId):null;
+  const duplicate=await findDuplicateEvidence(req.user.userId,file.hash,excludeId);
+  if(duplicate) throw new ConflictError(`Tệp minh chứng đã tồn tại trong kho cá nhân ("${duplicate.title}") (trùng SHA-256).`,'DUPLICATE_EVIDENCE');
   const result=await extractCertificateInfo({...req.file,mimetype:file.mime,originalname:file.name});
   return ok(res,result);
 }));
@@ -144,7 +152,9 @@ router.post('/achievements', route(async(req,res)=>{
   const d=body(achSchema,req);
   const key=await withTransaction(async({client,query:read})=>{
     if(d.achievementTypeId) await one('SELECT id FROM app.achievement_types WHERE id=$1 AND is_active=1',[d.achievementTypeId],read);
-    const result=await insertId(client,'achievements','owner_user_id,title,description,achieved_at,achievement_type_id,issuer,level_code,attributes_json','$1,$2,$3,$4,$5,$6,$7,$8',[req.user.userId,d.title,d.description||null,d.achievedAt,d.achievementTypeId||null,d.issuer||null,d.levelCode||null,JSON.stringify(d.attributes||{})]);
+    const aiOrigin=d.aiOrigin?1:0;
+    const aiConfidence=d.aiOrigin?(d.aiConfidence||'MEDIUM'):null;
+    const result=await insertId(client,'achievements','owner_user_id,title,description,achieved_at,achievement_type_id,issuer,level_code,attributes_json,ai_origin,ai_confidence','$1,$2,$3,$4,$5,$6,$7,$8,$9,$10',[req.user.userId,d.title,d.description||null,d.achievedAt,d.achievementTypeId||null,d.issuer||null,d.levelCode||null,JSON.stringify(d.attributes||{}),aiOrigin,aiConfidence]);
     await audit(read,req.user.userId,'ACHIEVEMENT_CREATE','achievement',result);return result;
   });
   await syncAchievementLinkedKpis(req.user.userId);
@@ -173,6 +183,8 @@ router.delete('/achievements/:id', route(async(req,res)=>{
 }));
 router.post('/achievements/:id/restore', route(async(req,res)=>{
   const key=id(req.params.id);await ownAchievement(req.user.userId,key,true);
+  const dup=(await query(`SELECT TOP(1) otherAch.title FROM app.evidence_files cur JOIN app.evidence_files other ON other.sha256=cur.sha256 AND other.owner_user_id=$2 AND other.deleted_at IS NULL AND other.achievement_id<>$1 JOIN app.achievements otherAch ON otherAch.id=other.achievement_id AND otherAch.deleted_at IS NULL WHERE cur.achievement_id=$1 AND cur.owner_user_id=$2 AND cur.deleted_at IS NULL AND cur.sha256 IS NOT NULL`,[key,req.user.userId])).rows[0];
+  if(dup) throw new ConflictError(`Không thể khôi phục vì tệp minh chứng đã tồn tại ở thành tích "${dup.title}" (trùng SHA-256). Hãy xóa bản đang có hoặc xóa vĩnh viễn bản trong thùng rác.`,'DUPLICATE_EVIDENCE');
   await query('UPDATE app.achievements SET deleted_at=NULL,updated_at=SYSUTCDATETIME() WHERE id=$1 AND owner_user_id=$2',[key,req.user.userId]);
   await syncAchievementLinkedKpis(req.user.userId);
   return ok(res,achView(await ownAchievement(req.user.userId,key)));
@@ -201,10 +213,15 @@ router.get('/achievements/:id/evidences', route(async(req,res)=>{
 }));
 router.post('/achievements/:id/evidences', upload, route(async(req,res)=>{
   const key=id(req.params.id);await ownAchievement(req.user.userId,key);
+  const meta=validateFile(req.file);
+  const duplicate=await findDuplicateEvidence(req.user.userId,meta.hash);
+  if(duplicate) throw new ConflictError(`Tệp minh chứng đã tồn tại trong kho cá nhân ("${duplicate.title}") (trùng SHA-256).`,'DUPLICATE_EVIDENCE');
   const file=await writeFile(req.file);
   try {
     const fileId=await withTransaction(async({client,query:read})=>{
       await ownAchievement(req.user.userId,key,false,read);
+      const dupTx=await findDuplicateEvidence(req.user.userId,file.hash,null,read);
+      if(dupTx) throw new ConflictError(`Tệp minh chứng đã tồn tại trong kho cá nhân ("${dupTx.title}") (trùng SHA-256).`,'DUPLICATE_EVIDENCE');
       const created=await insertId(client,'evidence_files','achievement_id,owner_user_id,storage_key,original_filename,mime_type,byte_size,sha256','$1,$2,$3,$4,$5,$6,$7',[key,req.user.userId,file.key,file.name,file.mime,file.size,file.hash]);
       await read('UPDATE app.achievements SET updated_at=SYSUTCDATETIME() WHERE id=$1',[key]);return created;
     });return ok(res,fileView(await one('SELECT * FROM app.evidence_files WHERE id=$1',[fileId])),201);

@@ -249,6 +249,12 @@ function normalizeRuleField(rawField) {
   return clean ? `attributes.${clean}` : undefined;
 }
 
+const LEVEL_VALUE_RE = /^cấp\s+/i;
+
+function isAwardLevelString(value) {
+  return typeof value === 'string' && LEVEL_VALUE_RE.test(value.trim());
+}
+
 function normalizeRuleNode(node) {
   if (!node || typeof node !== 'object') return { type: 'count', filters: [], target: 1, comparator: 'gte', measure_unit: 'thành tích' };
   if (Array.isArray(node.rules)) {
@@ -258,27 +264,74 @@ function normalizeRuleNode(node) {
     };
   }
   const type = ['count', 'sum', 'boolean', 'distinct_years'].includes(node.type) ? node.type : 'count';
-  const comparator = ['gte', 'lte', 'eq'].includes(node.comparator) ? node.comparator : 'gte';
+  const target = Number.isFinite(Number(node.target)) && Number(node.target) >= 0 ? Number(node.target) : 1;
+  let comparator = ['gte', 'lte', 'eq'].includes(node.comparator) ? node.comparator : 'gte';
+  if (type === 'boolean' && target === 1 && comparator === 'eq') comparator = 'gte';
+  let extractedFrom = typeof node.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(node.from) ? node.from : null;
+  let extractedTo = typeof node.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(node.to) ? node.to : null;
+  let titleOrValues = null;
   const filters = Array.isArray(node.filters)
     ? node.filters.map(f => {
         const nf = normalizeRuleField(f?.field);
-        const op = ['eq', 'ne', 'in', 'gte', 'lte', 'contains'].includes(f?.operator) ? f.operator : 'contains';
+        let op = ['eq', 'ne', 'in', 'gte', 'lte', 'contains'].includes(f?.operator) ? f.operator : 'contains';
         if (!nf || f?.value === undefined || f?.value === null) return null;
+
+        if (nf === 'achieved_at' && (op === 'gte' || op === 'lte') && typeof f.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f.value.trim())) {
+          const day = f.value.trim();
+          if (op === 'gte') extractedFrom = extractedFrom && extractedFrom > day ? extractedFrom : day;
+          else extractedTo = extractedTo && extractedTo < day ? extractedTo : day;
+          return null;
+        }
+
+        if (nf === 'issuer') {
+          if (Array.isArray(f.value)) {
+            const kept = f.value.filter(v => !isAwardLevelString(v));
+            if (!kept.length) return null;
+            return { field: nf, operator: kept.length === 1 && op === 'in' ? 'contains' : op, value: kept.length === 1 && op === 'in' ? kept[0] : kept };
+          }
+          if (isAwardLevelString(f.value)) return null;
+        }
+
+        if (nf === 'title') {
+          if (op === 'eq' && typeof f.value === 'string') {
+            op = 'contains';
+          } else if (op === 'in' && Array.isArray(f.value)) {
+            const strings = f.value.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim());
+            if (!strings.length) return null;
+            if (strings.length === 1) {
+              return { field: 'title', operator: 'contains', value: strings[0] };
+            }
+            if (!titleOrValues) {
+              titleOrValues = strings.slice(0, 10);
+              return null;
+            }
+          }
+        }
+
         return { field: nf, operator: op, value: f.value };
       }).filter(Boolean).slice(0, 30)
     : [];
   const out = {
     type,
     filters,
-    target: Number.isFinite(Number(node.target)) && Number(node.target) >= 0 ? Number(node.target) : 1,
+    target,
     comparator,
     measure_unit: typeof node.measure_unit === 'string' && node.measure_unit.trim() ? node.measure_unit.trim().slice(0, 80) : 'thành tích',
   };
   if (type === 'sum') out.field = normalizeRuleField(node.field) || 'attributes.hours';
-  if (typeof node.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(node.from)) out.from = node.from;
-  if (typeof node.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(node.to)) out.to = node.to;
+  if (extractedFrom) out.from = extractedFrom;
+  if (extractedTo) out.to = extractedTo;
   if (type === 'distinct_years' && node.consecutive === true) out.consecutive = true;
   if (Number.isInteger(node.last_years) && node.last_years >= 1 && node.last_years <= 100) out.last_years = node.last_years;
+  if (titleOrValues) {
+    return {
+      operator: 'OR',
+      rules: titleOrValues.map(val => ({
+        ...out,
+        filters: [...filters, { field: 'title', operator: 'contains', value: val }].slice(0, 30),
+      })),
+    };
+  }
   return out;
 }
 
@@ -324,7 +377,8 @@ export async function proposeMultiAwardRegulation(text, { provider: provided } =
     'Trả DUY NHẤT 1 JSON object hợp lệ (không markdown):',
     '{"awards":[{"award_code":"DANH_HIEU_1","award_title":"Tên danh hiệu","description":"Mô tả ngắn","applicability":{},"criteria":[{"code":"C1","title":"Tên tiêu chí","description":"Giải thích ngắn","source_reference":"Điều 1","source_quote":"Trích nguyên văn ít nhất 10 ký tự từ văn bản nguồn","rule":{"type":"count","filters":[],"target":1,"comparator":"gte","measure_unit":"thành tích"},"is_required":true,"is_exclusion":false}],"manual_review":[],"unsupported":[]}]}',
     'Quy tắc applicability: mặc định để {} (áp dụng chung cho mọi cá nhân); chỉ điền {"person_types":[...]} (STUDENT, LECTURER, STAFF) khi văn bản quy định RÕ chỉ dành riêng cho nhóm đối tượng cụ thể (ví dụ chỉ sinh viên -> ["STUDENT"]).',
-    'Quy tắc rule: type chỉ count,sum,boolean,distinct_years (nếu sum bắt buộc có field); field chỉ dùng title,issuer,level_code,achieved_at,attributes.hours,attributes.teaching_periods,...; operator chỉ eq,ne,in,gte,lte,contains; comparator chỉ gte,lte,eq; source_quote PHẢI có nguyên văn ít nhất 10 ký tự trong văn bản nguồn.',
+    'Quy tắc rule: type chỉ count,sum,boolean,distinct_years (nếu sum bắt buộc có field); field chỉ dùng title,issuer,level_code,achieved_at,attributes.kind,attributes.hours,attributes.teaching_periods,...; operator chỉ eq,ne,in,gte,lte,contains; comparator chỉ gte,lte,eq; source_quote PHẢI có nguyên văn ít nhất 10 ký tự trong văn bản nguồn.',
+    'Lưu ý lọc thành tích: ưu tiên attributes.kind (lao-dong-tien-tien, xuat-sac, hoan-thanh-tot, sang-kien, nghiem-thu, cstd, cong-bo) khi quy chế nhắc các loại này. Khi lọc theo tên trên title, chỉ dùng operator "contains" với từ khóa ngắn (KHÔNG dùng "eq" hay "in"; nếu có nhiều lựa chọn thì dùng {"operator":"OR","rules":[...]}). Không dùng trường issuer để lọc cấp khen thưởng (cấp Trường, cấp Tỉnh...).',
   ].join('\n');
 
   try {

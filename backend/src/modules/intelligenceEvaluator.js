@@ -15,6 +15,16 @@ export function combine(states, operator='AND') {
   if(operator==='OR')return s.includes('MET')?'MET':s.includes('INSUFFICIENT_DATA')?'INSUFFICIENT_DATA':'NOT_MET';
   return s.includes('NOT_MET')?'NOT_MET':s.includes('INSUFFICIENT_DATA')?'INSUFFICIENT_DATA':'MET';
 }
+const compareOrder=(fieldName,op,v,target)=>{
+  if(typeof v==='number'&&typeof target==='number')return op==='gte'?v>=target:v<=target;
+  if(fieldName==='achieved_at'&&typeof target==='string'&&/^\d{4}-\d{2}-\d{2}/.test(target)){
+    const dv=v instanceof Date?v.toISOString().slice(0,10):String(v).slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dv))return false;
+    const dt=target.slice(0,10);
+    return op==='gte'?dv>=dt:dv<=dt;
+  }
+  return false;
+};
 export function evaluateRule(raw, achievements, evaluationDate, depth=0) {
   if(depth>12)throw new Error('Rule nesting exceeds limit');
   const r=raw;
@@ -27,7 +37,7 @@ export function evaluateRule(raw, achievements, evaluationDate, depth=0) {
     const day=String(a.achieved_at).slice(0,10);if(day>to||(from&&day<from))return false;
     let missing=false;
     for(const f of r.filters||[]){const v=get(a,f.field);if(v===undefined||v===null){missing=true;continue;}
-      const yes=f.operator==='eq'?v===f.value:f.operator==='ne'?v!==f.value:f.operator==='in'?Array.isArray(f.value)&&f.value.includes(v):f.operator==='contains'?typeof v==='string'&&typeof f.value==='string'&&v.toLocaleLowerCase().includes(f.value.toLocaleLowerCase()):f.operator==='gte'?typeof v==='number'&&typeof f.value==='number'&&v>=f.value:typeof v==='number'&&typeof f.value==='number'&&v<=f.value;
+      const yes=f.operator==='eq'?v===f.value:f.operator==='ne'?v!==f.value:f.operator==='in'?Array.isArray(f.value)&&f.value.includes(v):f.operator==='contains'?typeof v==='string'&&typeof f.value==='string'&&v.toLocaleLowerCase().includes(f.value.toLocaleLowerCase()):compareOrder(f.field,f.operator,v,f.value);
       if(!yes)return false;
     }
     if(missing){unknown=true;return false;}return true;
@@ -48,8 +58,8 @@ export function evaluateRule(raw, achievements, evaluationDate, depth=0) {
   }
   if(r.type==='sum')actual=matches.reduce((n,a)=>{const v=get(a,r.field);if(typeof v!=='number'||!Number.isFinite(v)){unknown=true;return n;}return n+v;},0);
   const met=r.comparator==='lte'?actual<=r.target:r.comparator==='eq'?actual===r.target:actual>=r.target;
-  // Unknown attributes can change an equality/upper-bound result, or fill a lower-bound gap.
-  const uncertain=unknown&&(r.type==='sum'||r.comparator!=='gte'||!met);
+  // Unknown attributes can change an equality/upper-bound result, or fill a lower-bound gap (except boolean 1/1 already satisfied).
+  const uncertain=unknown&&(r.type==='sum'||(r.comparator!=='gte'&&!(r.type==='boolean'&&r.target===1&&met))||!met);
   return {conclusion:uncertain?'INSUFFICIENT_DATA':met?'MET':'NOT_MET',actual_value:actual,target_value:r.target,measure_unit:r.measure_unit,missing:{remaining:r.comparator==='gte'?Math.max(0,r.target-actual):null,unknown_attributes:unknown,comparator:r.comparator},matches:matches.map(x=>x.id)};
 }
 export function evaluateVersion(version, groups, criteria, profile, achievements, evaluationDate) {

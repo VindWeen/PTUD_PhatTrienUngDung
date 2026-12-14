@@ -53,12 +53,11 @@ router.get(['/reports','/reports/dashboard','/dashboard'],route(async(req,res)=>
 router.get('/selections',route(async(req,res)=>ok(res,{achievementTypes:(await query('SELECT id,code,name FROM app.achievement_types WHERE is_active=1 ORDER BY name')).rows})));
 router.post('/ai/export-dossier-zip',route(async(req,res)=>{
   const d=body(z.object({runId:z.number().int().positive()}).strict(),req);
-  const run=await one("SELECT * FROM app.assessment_runs WHERE id=$1 AND subject_user_id=$2 AND status='COMPLETED'",[d.runId,req.user.userId]);
-  const results=(await query('SELECT * FROM app.criterion_results WHERE run_id=$1',[run.id])).rows;
+  const run=await one("SELECT id FROM app.assessment_runs WHERE id=$1 AND subject_user_id=$2 AND status='COMPLETED'",[d.runId,req.user.userId]);
   const files=(await query(`SELECT DISTINCT f.id,f.storage_key,f.original_filename FROM app.result_evidence e JOIN app.criterion_results r ON r.id=e.criterion_result_id JOIN app.evidence_files f ON f.achievement_id=e.achievement_id JOIN app.achievements a ON a.id=f.achievement_id WHERE r.run_id=$1 AND e.subject_user_id=$2 AND a.owner_user_id=$2 AND f.owner_user_id=$2 AND f.deleted_at IS NULL AND a.deleted_at IS NULL`,[run.id,req.user.userId])).rows;
   const buffers=[];for(const file of files){try{buffers.push({name:`${file.id}-${file.original_filename.replace(/[^\p{L}\p{N}._ -]/gu,'_')}`,buffer:await fs.readFile(filePath(file.storage_key))});}catch{throw new NotFoundError('Một tệp minh chứng không còn trong kho; vui lòng bổ sung trước khi xuất.');}}
   const archive=new ZipArchive({zlib:{level:6}});res.attachment(`ho-so-${run.id}.zip`);archive.on('error',error=>res.destroy(error));archive.pipe(res);
-  archive.append(JSON.stringify({run,results},null,2),{name:'ket-qua-kham.json'});for(const file of buffers)archive.append(file.buffer,{name:file.name});await archive.finalize();
+  for(const file of buffers)archive.append(file.buffer,{name:file.name});await archive.finalize();
 }));
 function xml(value){return String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;');}
 router.get('/me/cv/export-docx',route(async(req,res)=>{

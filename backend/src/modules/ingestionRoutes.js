@@ -26,6 +26,124 @@ const uploadBatch = (req, res, next) => batchUploadMiddleware(req, res, (err) =>
   return next(new ValidationError('Không thể đọc danh sách tệp tải lên.'));
 });
 
+function normalizeText(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+export function enrichAchievementAttributes({ extracted = {}, type = null, existingAttributes = {} } = {}) {
+  const attributes = { ...(existingAttributes && typeof existingAttributes === 'object' ? existingAttributes : {}) };
+
+  if (extracted.decisionNumber && !attributes.decision_number) attributes.decision_number = extracted.decisionNumber;
+  if (extracted.academicYear && !attributes.academic_year) attributes.academic_year = extracted.academicYear;
+  if (extracted.teachingPeriods != null && attributes.teaching_periods == null) {
+    attributes.teaching_periods = extracted.teachingPeriods;
+  }
+  if (extracted.contributionPercent != null && attributes.contribution_percent == null) {
+    attributes.contribution_percent = extracted.contributionPercent;
+  }
+  if (extracted.hours != null && attributes.hours == null) attributes.hours = extracted.hours;
+  if (extracted.role && !attributes.role) attributes.role = extracted.role;
+  if (extracted.grade && !attributes.grade) attributes.grade = extracted.grade;
+  if (Array.isArray(extracted.tags) && extracted.tags.length && !attributes.tags) attributes.tags = extracted.tags;
+
+  const typeCode = String(type?.code || '').trim();
+  const primaryText = [typeCode, type?.name, extracted.title, extracted.grade]
+    .map(normalizeText)
+    .filter(Boolean)
+    .join(' ');
+  const haystack = [
+    primaryText,
+    extracted.issuer,
+    attributes.role,
+    Array.isArray(attributes.tags) ? attributes.tags.join(' ') : '',
+  ]
+    .map(normalizeText)
+    .filter(Boolean)
+    .join(' ');
+
+  if (!attributes.kind) {
+    const exactKindByTypeCode = {
+      'DEMO-TDKT-lao-dong-tien-tien': 'lao-dong-tien-tien',
+      'DEMO-TDKT-sang-kien': 'sang-kien',
+      'DEMO-TDKT-de-tai-khcn': 'de-tai-khcn',
+      'DEMO-TDKT-nghiem-thu': 'nghiem-thu',
+      'DEMO-TDKT-ap-dung': 'ap-dung',
+      'DEMO-TDKT-cstd': 'cstd',
+      'DEMO-TDKT-cong-bo': 'cong-bo',
+    };
+    if (exactKindByTypeCode[typeCode]) {
+      attributes.kind = exactKindByTypeCode[typeCode];
+    } else if (typeCode === 'DEMO-TDKT-xuat-sac') {
+      attributes.kind = primaryText.includes('hoàn thành tốt') && !primaryText.includes('xuất sắc')
+        ? 'hoan-thanh-tot'
+        : 'xuat-sac';
+    } else if (primaryText.includes('chiến sĩ thi đua')) {
+      attributes.kind = 'cstd';
+    } else if (primaryText.includes('lao động tiên tiến')) {
+      attributes.kind = 'lao-dong-tien-tien';
+    } else if (primaryText.includes('hoàn thành xuất sắc') || primaryText.includes('hoàn thành tốt')) {
+      attributes.kind = primaryText.includes('hoàn thành tốt') && !primaryText.includes('xuất sắc')
+        ? 'hoan-thanh-tot'
+        : 'xuat-sac';
+    } else if (primaryText.includes('sáng kiến')) {
+      attributes.kind = 'sang-kien';
+    } else if (
+      primaryText.includes('nghiệm thu')
+      || primaryText.includes('đề tài kh&cn')
+      || primaryText.includes('nhiệm vụ kh&cn')
+    ) {
+      attributes.kind = 'nghiem-thu';
+    } else if (primaryText.includes('xác nhận áp dụng')) {
+      attributes.kind = 'ap-dung';
+    } else if (primaryText.includes('công bố') || primaryText.includes('bài báo')) {
+      attributes.kind = 'cong-bo';
+    }
+  }
+
+  const roleText = normalizeText(attributes.role);
+  if (roleText.includes('chủ nhiệm') || roleText.includes('chủ trì')) {
+    attributes.role = 'CHU_NHIEM';
+  } else if (roleText.includes('thư ký')) {
+    attributes.role = 'THU_KY';
+  } else if (roleText.includes('thành viên chính')) {
+    attributes.role = 'THANH_VIEN_CHINH';
+  } else if (
+    ['nghiem-thu', 'de-tai-khcn'].includes(attributes.kind)
+    && !['CHU_NHIEM', 'THU_KY', 'THANH_VIEN_CHINH'].includes(String(attributes.role || ''))
+  ) {
+    if (haystack.includes('chủ nhiệm') || haystack.includes('chủ trì')) attributes.role = 'CHU_NHIEM';
+    else if (haystack.includes('thư ký')) attributes.role = 'THU_KY';
+    else if (haystack.includes('thành viên chính')) attributes.role = 'THANH_VIEN_CHINH';
+  }
+
+  if (['sang-kien', 'nghiem-thu', 'de-tai-khcn'].includes(attributes.kind)) {
+    if (!attributes.recognition_scope) {
+      if (haystack.includes('toàn quốc') || haystack.includes('quốc gia') || haystack.includes('quốc tế')) {
+        attributes.recognition_scope = 'NATIONAL';
+      } else if (haystack.includes('cấp bộ') || haystack.includes('bộ ')) {
+        attributes.recognition_scope = 'MINISTRY';
+      } else if (
+        haystack.includes('cấp tỉnh')
+        || haystack.includes('tỉnh ')
+        || haystack.includes('sở kh&cn')
+        || haystack.includes('ubnd tỉnh')
+      ) {
+        attributes.recognition_scope = 'PROVINCE';
+      } else {
+        attributes.recognition_scope = 'BASE';
+      }
+    }
+
+    if (attributes.has_recognition_doc === undefined) {
+      const hasDocSignal = Boolean(attributes.decision_number)
+        || ['công nhận', 'nghiệm thu', 'quyết định', 'qđ-'].some(k => haystack.includes(k));
+      if (hasDocSignal) attributes.has_recognition_doc = true;
+    }
+  }
+
+  return attributes;
+}
+
 function resolveTypeId(catalogs, data) {
   if (data.matchedTypeCode) {
     const byCode = catalogs.find(c => String(c.code).toUpperCase() === String(data.matchedTypeCode).toUpperCase());
@@ -77,19 +195,12 @@ async function processIngestionBatch(batchId, userId, itemsToProcess) {
           } else {
             const d = extracted.data;
             const typeId = resolveTypeId(catalogs, d);
+            const matchedType = catalogs.find(c => c.id === typeId) || null;
             const achievedAt = /^\d{4}-\d{2}-\d{2}$/.test(String(d.issueDate || ''))
               ? d.issueDate
               : `${d.recognitionYear || new Date().getUTCFullYear()}-01-01`;
             const title = (d.title || item.originalFilename.replace(/\.[^.]+$/, '')).slice(0, 300);
-            const attributes = {};
-            if (d.decisionNumber) attributes.decision_number = d.decisionNumber;
-            if (d.academicYear) attributes.academic_year = d.academicYear;
-            if (d.teachingPeriods !== null) attributes.teaching_periods = d.teachingPeriods;
-            if (d.contributionPercent !== null) attributes.contribution_percent = d.contributionPercent;
-            if (d.hours !== null) attributes.hours = d.hours;
-            if (d.role) attributes.role = d.role;
-            if (d.grade) attributes.grade = d.grade;
-            if (Array.isArray(d.tags) && d.tags.length) attributes.tags = d.tags;
+            const attributes = enrichAchievementAttributes({ extracted: d, type: matchedType });
 
             const achievementId = await withTransaction(async ({ client, query: db }) => {
               const achId = await insertId(
@@ -160,7 +271,7 @@ router.post('/ingest/achievements/batch', uploadBatch, route(async (req, res) =>
   }
 
   const existingHashes = new Set(
-    (await query(`SELECT sha256 FROM app.evidence_files WHERE owner_user_id=$1 AND deleted_at IS NULL AND sha256 IS NOT NULL`, [req.user.userId]))
+    (await query(`SELECT f.sha256 FROM app.evidence_files f JOIN app.achievements a ON a.id=f.achievement_id WHERE f.owner_user_id=$1 AND f.deleted_at IS NULL AND a.deleted_at IS NULL AND f.sha256 IS NOT NULL`, [req.user.userId]))
       .rows.map(r => Buffer.from(r.sha256).toString('hex')),
   );
 

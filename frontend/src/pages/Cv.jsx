@@ -22,6 +22,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useBackgroundJobs } from '../context/BackgroundJobsContext';
 import Modal from '../components/common/VaultDialog';
 import CvDocument from '../components/cv/CvDocument';
 import CustomTemplateModal from '../components/cv/CustomTemplateModal';
@@ -44,6 +45,7 @@ import { normalizeProfileAttributes } from '../utils/profileData';
 
 export function Cv({ embedded = false }) {
   const { user, refreshUser } = useAuth();
+  const { pushToast } = useBackgroundJobs();
   const cvState = useLoad('/me/cv');
   const profileState = useLoad('/me/profile');
   const templatesState = useLoad('/cv/templates');
@@ -166,7 +168,7 @@ export function Cv({ embedded = false }) {
     try {
       await navigator.clipboard.writeText(publicCvUrl);
       setCopied(true);
-      setMessage('Đã sao chép liên kết CV vào bộ nhớ tạm!');
+      pushToast({ type: 'success', title: 'Đã sao chép liên kết CV vào bộ nhớ tạm!' });
       setTimeout(() => setCopied(false), 2500);
     } catch {
       prompt('Sao chép đường dẫn CV:', publicCvUrl);
@@ -279,7 +281,7 @@ export function Cv({ embedded = false }) {
         templateId: tpl,
         layout: resolveLayout(tpl, result.layout || old.layout),
       }));
-      setMessage('Đã lưu CV và đồng bộ thông tin hồ sơ thành công.');
+      pushToast({ type: 'success', title: 'Đã lưu CV và đồng bộ thông tin hồ sơ thành công.' });
     } catch (err) {
       setError(err);
     } finally {
@@ -320,11 +322,6 @@ export function Cv({ embedded = false }) {
   return (
     <Wrapper {...wrapperProps}>
       <ErrorMessage error={error} />
-      {message && (
-        <p role="status" className="p-3 mb-4 rounded-xl bg-blue-50 text-brand-700 border border-blue-200 text-sm font-semibold print:hidden">
-          {message}
-        </p>
-      )}
 
       <div className={studioClass}>
         {/* Thanh công cụ CV Studio */}
@@ -784,7 +781,7 @@ export function Cv({ embedded = false }) {
           if (created?.id) {
             setCustomTemplates(prev => [created, ...prev]);
             handleSelectTemplate(created.id, created.config);
-            setMessage(`Đã tạo và áp dụng mẫu "${created.name}".`);
+            pushToast({ type: 'success', title: `Đã tạo và áp dụng mẫu "${created.name}".` });
           }
         }}
       />

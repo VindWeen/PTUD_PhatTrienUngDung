@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useBackgroundJobs } from '../context/BackgroundJobsContext';
 import VaultTabs from '../components/common/VaultTabs';
 import { api } from '../services/vaultApi';
 import { useLoad } from '../hooks/useLoad';
@@ -13,13 +14,13 @@ import { Cv } from './Cv';
 
 export function Profile() {
   const { refreshUser } = useAuth();
+  const { pushToast } = useBackgroundJobs();
   const state = useLoad('/me/profile');
   const [params, setParams] = useSearchParams();
   const [form, setForm] = useState({});
   const [attributes, setAttributes] = useState(() => normalizeProfileAttributes({}));
   const [avatarStorageKey, setAvatarStorageKey] = useState(null);
   const [error, setError] = useState(null);
-  const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
   const tab = ['personal', 'cv', 'security'].includes(params.get('tab')) ? params.get('tab') : 'personal';
@@ -49,7 +50,6 @@ export function Profile() {
     if (saving) return;
     setSaving(true);
     setError(null);
-    setMessage('');
     try {
       await api('/me/profile', 'PATCH', {
         ...form,
@@ -57,7 +57,7 @@ export function Profile() {
         attributes,
       });
       await refreshUser();
-      setMessage('Đã lưu hồ sơ thành công.');
+      pushToast({ type: 'success', title: 'Đã lưu hồ sơ thành công.' });
     } catch (err) {
       setError(err);
     } finally {
@@ -126,7 +126,6 @@ export function Profile() {
                 {/* Cột phải: Form thông tin cá nhân đầy đủ */}
                 <form data-tour="profile-form" className="lg:col-span-8 soft-card p-6 space-y-5" onSubmit={save}>
                   <ErrorMessage error={error} />
-                  {message && <p role="status" className="p-3 rounded-xl bg-blue-50 text-brand-700 border border-blue-200 text-sm font-semibold">{message}</p>}
 
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-blue-400 mb-3">

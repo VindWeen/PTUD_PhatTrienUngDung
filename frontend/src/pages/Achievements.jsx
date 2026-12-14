@@ -12,6 +12,7 @@ import { Page } from '../components/common/VaultPage';
 import { ErrorMessage, Field, Empty, Load, DateText } from '../components/common/VaultPrimitives';
 import { input, button, secondary, panel } from '../components/common/vaultStyles';
 import { DRAWER_TOURS } from '../tour/tourSteps';
+import { useBackgroundJobs } from '../context/BackgroundJobsContext';
 
 /* =====================================================================
    Trang Kho thành tích (Achievements Hub - Pagination, Icons, Attribute Form)
@@ -72,7 +73,6 @@ export function Achievements() {
   const [busyFile, setBusyFile] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadRetry, setUploadRetry] = useState(null);
-  const [archiveNotice, setArchiveNotice] = useState(null);
   const [attributes, setAttributes] = useState({});
   const [newDetail, setNewDetail] = useState('');
   const [attachedFile, setAttachedFile] = useState(null);
@@ -83,7 +83,7 @@ export function Achievements() {
   const [preview, setPreview] = useState(null);
   const [removeFile, setRemoveFile] = useState(null);
   const [jump, setJump] = useState(0);
-  const [batchUpload, setBatchUpload] = useState({ running: false, batch: null, items: [], error: null });
+  const { batchUpload, startBatchUpload, resetBatchUpload, achievementSyncTick, pushToast } = useBackgroundJobs();
   const evidenceSection = useRef(null);
   const previewSection = useRef(null);
   const editing = showForm ? achievementDetail?.id : null;
@@ -95,6 +95,9 @@ export function Achievements() {
   const blocked = saving || busyFile || extracting || batchUpload.running;
   useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url); }, [preview]);
   useEffect(() => { if (preview) previewSection.current?.focus(); }, [preview]);
+  useEffect(() => {
+    if (achievementSyncTick > 0) state.reload({ silent: true });
+  }, [achievementSyncTick]);
   useEffect(() => {
     if (!jump || !achievementDetail) return;
     const frame = requestAnimationFrame(() => evidenceSection.current?.focus());
@@ -113,7 +116,7 @@ export function Achievements() {
   }
 
   function closeDrawer() {
-    if (blocked) return;
+    if (saving || busyFile) return;
     setAchievementDetail(null); setShowForm(false); setPreview(null); setRemoveFile(null);
   }
 
@@ -125,6 +128,7 @@ export function Achievements() {
 
   function begin(item) {
     setAddContext(null);
+    if (!item) resetBatchUpload();
     setAchievementDetail(item || null); setJump(0); initForm(item); setShowForm(true);
   }
 
@@ -162,7 +166,9 @@ export function Achievements() {
     if (!file) return;
     setExtracting(true); setDrawerError(null); setProposal([]); setExtraction({ fileName: file.name });
     try {
-      const payload = new FormData(); payload.append('file', file);
+      const payload = new FormData();
+      payload.append('file', file);
+      if (editing) payload.append('achievementId', String(editing));
       const response = await api('/achievements/ai-extract', 'POST', payload);
       if (!response.data) { setExtraction({ fileName: file.name, message: 'Chưa trích xuất được. Bạn có thể nhập thủ công.' }); return; }
       const suggested = suggestedAchievementFields(response.data, types);
@@ -173,9 +179,15 @@ export function Achievements() {
       const fill = review ? [] : changes.filter(change => (change.detail ? attributes : form)[change.key] == null || (change.detail ? attributes : form)[change.key] === '');
       if (fill.length) applySuggestions(fill);
       setProposal(changes.filter(change => !fill.includes(change)));
-      setExtraction({ fileName: file.name, count: changes.length, filled: fill.length });
+      setExtraction({ fileName: file.name, count: changes.length, filled: fill.length, confidence: response.data.confidence || 'MEDIUM' });
     } catch (err) {
-      setExtraction({ fileName: file.name, message: 'Không đọc được tài liệu. Bạn có thể thử lại hoặc nhập thủ công.' });
+      const isDuplicate = err?.code === 'DUPLICATE_EVIDENCE' || err?.status === 409 || err?.statusCode === 409 || /trùng SHA-256/i.test(err?.message || '');
+      if (isDuplicate) {
+        setAttachedFile(null);
+        setExtraction({ fileName: file.name, message: err?.message || 'Tệp minh chứng đã tồn tại trong kho cá nhân.' });
+      } else {
+        setExtraction({ fileName: file.name, message: 'Không đọc được tài liệu. Bạn có thể thử lại hoặc nhập thủ công.' });
+      }
       setDrawerError(err);
     } finally { setExtracting(false); }
   }
@@ -241,6 +253,10 @@ export function Achievements() {
         ...form,
         achievementTypeId: form.achievementTypeId ? Number(form.achievementTypeId) : null,
         attributes: Object.fromEntries(Object.entries(attributes).filter(([, value]) => value !== '')),
+        ...(!editing && assisted.length > 0 ? {
+          aiOrigin: true,
+          aiConfidence: ['HIGH', 'MEDIUM', 'LOW'].includes(extraction?.confidence) ? extraction.confidence : 'MEDIUM',
+        } : {}),
       });
       const id = editing || result?.id;
       const file = attachedFile;
@@ -259,8 +275,24 @@ export function Achievements() {
   async function remove(id, title) {
     try {
       await api('/achievements/' + id, 'DELETE');
-      await Promise.all([state.reload(), trash.reload()]);
-      setArchiveNotice({ id, title });
+      await Promise.all([state.reload({ silent: true }), trash.reload({ silent: true })]);
+      pushToast({
+        type: 'info',
+        title: 'Đã chuyển vào thùng rác',
+        message: title || 'Thành tích đã được chuyển vào thùng rác.',
+        action: {
+          label: 'Hoàn tác',
+          onClick: async () => {
+            try {
+              await api('/achievements/' + id + '/restore', 'POST', {});
+              await Promise.all([state.reload({ silent: true }), trash.reload({ silent: true })]);
+              pushToast({ type: 'success', title: 'Đã khôi phục thành tích', message: title || '' });
+            } catch (err) {
+              setError(err);
+            }
+          },
+        },
+      });
     } catch (err) { setError(err); }
   }
 
@@ -278,6 +310,9 @@ export function Achievements() {
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const paginatedRows = filteredRows.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   const aiLabel = (key, label) => <>{label}{assisted.includes(key) && <span className="achievement-ai-chip">AI điền</span>}</>;
   const detailField = key => {
@@ -354,32 +389,6 @@ export function Achievements() {
     </div>
   );
 
-  async function startBatchUpload(fileList) {
-    const files = Array.from(fileList || []).slice(0, 30);
-    if (!files.length) return;
-    setBatchUpload({ running: true, batch: null, items: [], error: null });
-    try {
-      const formData = new FormData();
-      files.forEach(f => formData.append('files', f));
-      const res = await api('/ingest/achievements/batch', 'POST', formData);
-      let currentBatch = res.batch;
-      let currentItems = res.items || [];
-      setBatchUpload({ running: currentBatch?.status === 'QUEUED' || currentBatch?.status === 'PROCESSING', batch: currentBatch, items: currentItems, error: null });
-      let attempts = 0;
-      while ((currentBatch?.status === 'QUEUED' || currentBatch?.status === 'PROCESSING') && attempts < 60) {
-        await new Promise(r => setTimeout(r, 1500));
-        attempts++;
-        const poll = await api('/ingest/batches/' + currentBatch.id);
-        currentBatch = poll.batch;
-        currentItems = poll.items || [];
-        setBatchUpload({ running: currentBatch?.status === 'QUEUED' || currentBatch?.status === 'PROCESSING', batch: currentBatch, items: currentItems, error: null });
-      }
-      await state.reload();
-    } catch (err) {
-      setBatchUpload({ running: false, batch: null, items: [], error: err });
-    }
-  }
-
   async function markAiReviewed(achievementId) {
     try {
       await api(`/achievements/${achievementId}/ai-review`, 'PATCH', {});
@@ -391,16 +400,6 @@ export function Achievements() {
   return (
     <Page title="Kho thành tích" description="Lưu những dấu mốc và minh chứng của bạn để đối chiếu quy chế hoặc tạo CV." actions={pageActions}>
       <ErrorMessage error={error} />
-      {archiveNotice && <div className="vault-summary mb-4">
-        <p role="status">{archiveNotice.permanent ? archiveNotice.title : `Đã chuyển ${archiveNotice.title || 'thành tích'} vào thùng rác.`}</p>
-        {!archiveNotice.permanent && <button type="button" className={secondary} onClick={async () => {
-          try {
-            await api('/achievements/' + archiveNotice.id + '/restore', 'POST', {});
-            setArchiveNotice(null);
-            await Promise.all([state.reload(), trash.reload()]);
-          } catch (err) { setError(err); }
-        }}>Hoàn tác</button>}
-      </div>}
       <section className={panel}>
         <div data-tour="achievements-tabs" className="vault-list-heading flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
           <VaultTabs
@@ -532,8 +531,8 @@ export function Achievements() {
                                   onClick={async () => {
                                     try {
                                       await api(`/achievements/${item.id}/restore`, 'POST');
-                                      await state.reload();
-                                      await trash.reload();
+                                      await Promise.all([state.reload({ silent: true }), trash.reload({ silent: true })]);
+                                      pushToast({ type: 'success', title: 'Đã khôi phục thành tích', message: item.title });
                                     } catch(err) {
                                       setError(err);
                                     }
@@ -635,6 +634,11 @@ export function Achievements() {
                     <span className="text-amber-700 dark:text-amber-300">Cần bổ sung: {batchUpload.batch.failed_files}</span>
                   </span>
                 </div>
+                {batchUpload.running && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Bạn có thể đóng ngăn kéo hoặc chuyển trang khác — hệ thống vẫn xử lý ngầm và thông báo ở góc dưới phải khi xong.
+                  </p>
+                )}
                 {batchUpload.items.some(it => it.status === 'NEEDS_MANUAL' || it.status === 'SKIPPED_DUPLICATE') && (
                   <ul className="space-y-1 text-slate-600 dark:text-slate-300">
                     {batchUpload.items.filter(it => it.status === 'NEEDS_MANUAL' || it.status === 'SKIPPED_DUPLICATE').map(it => (
@@ -759,9 +763,10 @@ export function Achievements() {
                 setError(null);
                 try {
                   await api(`/achievements/${permanentDeleteTarget.id}/permanent`, 'DELETE');
+                  const deletedTitle = permanentDeleteTarget.title;
                   setPermanentDeleteTarget(null);
-                  setArchiveNotice({ title: 'Đã xóa vĩnh viễn ' + permanentDeleteTarget.title, permanent: true });
-                  await Promise.all([trash.reload(), state.reload()]);
+                  pushToast({ type: 'success', title: 'Đã xóa vĩnh viễn thành tích', message: deletedTitle });
+                  await Promise.all([trash.reload({ silent: true }), state.reload({ silent: true })]);
                 } catch (err) {
                   setError(err);
                 } finally {

@@ -4,11 +4,11 @@ import { api, array } from '../services/vaultApi';
 export function useCollection(url) {
   const [data, setData] = useState(null), [error, setError] = useState(null), [loading, setLoading] = useState(true);
   const generation = useRef(0);
-  const reload = useCallback(async () => {
+  const hasData = useRef(false);
+  const reload = useCallback(async ({ silent = false } = {}) => {
     const current = ++generation.current;
-    if (!url) { setData(null); setError(null); setLoading(false); return; }
-    if (!url) { setData(null); setError(null); setLoading(false); return; }
-    setLoading(true);
+    if (!url) { hasData.current = false; setData(null); setError(null); setLoading(false); return; }
+    if (!silent && !hasData.current) setLoading(true);
     setError(null);
     try {
       const rows = [];
@@ -21,6 +21,7 @@ export function useCollection(url) {
         if (batch.length < 100 || (result.total != null && rows.length >= result.total)) break;
         page++;
       }
+      hasData.current = true;
       setData({ items: rows, total: rows.length });
     } catch (e) {
       if (current === generation.current) setError(e);
@@ -31,6 +32,7 @@ export function useCollection(url) {
 
   useEffect(() => {
     const counter = generation;
+    hasData.current = false;
     reload();
     return () => { counter.current++; };
   }, [reload]);
