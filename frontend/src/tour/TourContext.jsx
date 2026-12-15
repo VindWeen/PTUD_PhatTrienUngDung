@@ -47,13 +47,29 @@ function waitForElement(selector, timeoutMs = 2500) {
   });
 }
 
+function normalizeStepForViewport(step, isMobile) {
+  if (!isMobile || !step?.popover) return step;
+  const side = step.popover.side;
+  const mobileSide = side === 'left' || side === 'right' ? 'bottom' : side;
+  return {
+    ...step,
+    popover: {
+      ...step.popover,
+      ...(mobileSide ? { side: mobileSide } : {}),
+      align: 'center',
+    },
+  };
+}
+
 function createDriverConfig(extra = {}) {
+  const isMobile = typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches;
+  const userOnPopoverRender = extra.onPopoverRender;
   return {
     showProgress: true,
     animate: true,
     allowClose: true,
     overlayOpacity: 0.62,
-    stagePadding: 8,
+    stagePadding: isMobile ? 4 : 8,
     stageRadius: 16,
     popoverClass: 'lhu-tour-popover',
     nextBtnText: 'Tiếp theo',
@@ -61,6 +77,22 @@ function createDriverConfig(extra = {}) {
     doneBtnText: 'Hoàn tất',
     progressText: 'Bước {{current}} / {{total}}',
     ...extra,
+    onPopoverRender: (popover, opts) => {
+      if (userOnPopoverRender) userOnPopoverRender(popover, opts);
+      if (!isMobile || !popover?.wrapper) return;
+      window.requestAnimationFrame(() => {
+        const wrapper = popover.wrapper;
+        if (!wrapper) return;
+        const nav = document.querySelector('[data-tour="nav-mobile"]');
+        const safeBottom = nav ? nav.getBoundingClientRect().top - 12 : window.innerHeight - 92;
+        const rect = wrapper.getBoundingClientRect();
+        if (rect.bottom > safeBottom) {
+          const shift = rect.bottom - safeBottom;
+          const currentTop = parseFloat(wrapper.style.top || '0') || rect.top;
+          wrapper.style.top = `${Math.max(12, currentTop - shift)}px`;
+        }
+      });
+    },
   };
 }
 
@@ -120,7 +152,9 @@ export function TourProvider({ children }) {
     const isMobile = window.matchMedia('(max-width: 1023px)').matches;
     const isAdmin = hasRole('SYSTEM_ADMIN');
     const rawSteps = getOverviewSteps({ isAdmin, isMobile });
-    const steps = rawSteps.filter(step => !step.element || isElementVisible(step.element));
+    const steps = rawSteps
+      .filter(step => !step.element || isElementVisible(step.element))
+      .map(step => normalizeStepForViewport(step, isMobile));
 
     const instance = driver(
       createDriverConfig({
@@ -138,6 +172,7 @@ export function TourProvider({ children }) {
   const startCurrentPageTour = useCallback(() => {
     setWelcomeOpen(false);
     destroyActiveDriver();
+    const isMobile = window.matchMedia('(max-width: 1023px)').matches;
     const { key, label } = getCurrentPageInfo();
     const rawSteps = PAGE_TOURS[key] || [];
     const steps = rawSteps
@@ -148,7 +183,8 @@ export function TourProvider({ children }) {
         }
         return null;
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .map(step => normalizeStepForViewport(step, isMobile));
 
     const finalSteps = steps.length
       ? steps

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cachedRead, clearReadCache, invalidateReadCache } from '../src/services/readCache.js';
+import { cachedRead, clearReadCache, invalidateReadCache, peekReadCache } from '../src/services/readCache.js';
 import { readCacheKey } from '../src/services/readCachePolicy.js';
 
 test('simultaneous reads share a request; fresh cache avoids fetching again', async () => {
@@ -65,8 +65,34 @@ test('each page, filter and pagination has an isolated cache key', () => {
 });
 
 test('mutations, auth, file downloads and live stale checks never use page cache', () => {
-  for (const config of [{ method: 'POST', url: '/kpi/goals' }, { method: 'PATCH', url: '/achievements/1' }, { url: '/auth/me' }, { url: '/reports/export.csv' }, { url: '/kpi/template.csv' }, { url: '/ai/evaluations/1/stale-check' }, { url: '/reports', responseType: 'blob' }]) {
+  for (const config of [
+    { method: 'POST', url: '/kpi/goals' },
+    { method: 'PATCH', url: '/achievements/1' },
+    { url: '/auth/me' },
+    { url: '/reports/export.csv' },
+    { url: '/kpi/template.csv' },
+    { url: '/ai/evaluations/1/stale-check' },
+    { url: '/regulations/versions/5/source/download' },
+    { url: '/reports', responseType: 'blob' },
+  ]) {
     assert.equal(readCacheKey(config), null);
+  }
+});
+
+test('peekReadCache returns settled fresh entries synchronously and query URLs normalize cleanly', async () => {
+  clearReadCache();
+  assert.deepEqual(peekReadCache('missing'), { hit: false, value: undefined });
+  await cachedRead('calendar', async () => [{ id: 1 }]);
+  assert.deepEqual(peekReadCache('calendar'), { hit: true, value: [{ id: 1 }] });
+  clearReadCache();
+  assert.deepEqual(peekReadCache('calendar'), { hit: false, value: undefined });
+
+  assert.equal(
+    readCacheKey({ url: '/kpi/goals?pageSize=100&page=1' }),
+    readCacheKey({ url: '/kpi/goals', params: { page: 1, pageSize: 100 } })
+  );
+  for (const url of ['/me/calendar/events', '/organizations/1/members?includeDescendants=true', '/ai/evaluations/structured/latest']) {
+    assert.ok(readCacheKey({ url }), url);
   }
 });
 

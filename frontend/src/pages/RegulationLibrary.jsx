@@ -9,6 +9,8 @@ import VaultTabs from '../components/common/VaultTabs';
 import NumberedPagination from '../components/common/NumberedPagination';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { request } from '../services/request';
+import { peekApi } from '../services/vaultApi';
+import { SkeletonCards, SkeletonDetail } from '../components/common/VaultPrimitives';
 import { useAuth } from '../context/AuthContext';
 import { 
   BookOpen, Plus, Sparkles, ArrowRight, Eye, Layers, RefreshCw, 
@@ -21,7 +23,6 @@ const api = (url, method = 'GET', data, options = {}) => request({
   url, 
   method, 
   data, 
-  fresh: true, 
   ...(data instanceof FormData ? { headers: { 'Content-Type': undefined } } : {}), 
   ...options 
 });
@@ -302,8 +303,12 @@ function RegulationCriterionForm({ kind, item, catalog, groups, onCancel, onSave
 }
 
 function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
-  const [version, setVersion] = useState(null);
-  const [source, setSource] = useState(null);
+  const initialVersion = peekApi(`/regulations/versions/${versionId}`);
+  const initialSource = initialVersion.hit && initialVersion.value?.has_source_file
+    ? peekApi(`/regulations/versions/${versionId}/source`)
+    : { hit: false, value: null };
+  const [version, setVersion] = useState(() => (initialVersion.hit ? initialVersion.value : null));
+  const [source, setSource] = useState(() => (initialSource.hit ? initialSource.value : null));
   const [sourceText, setSourceText] = useState('');
   const [file, setFile] = useState(null);
   const [proposal, setProposal] = useState(null);
@@ -317,6 +322,10 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
   const load = useCallback(async () => {
     const v = await api(`/regulations/versions/${versionId}`);
     setVersion(v);
+    if (v?.has_source_file === false) {
+      setSource(null);
+      return;
+    }
     try {
       setSource(await api(`/regulations/versions/${versionId}/source`));
     } catch (err) {
@@ -326,16 +335,19 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
   }, [versionId]);
 
   useEffect(() => {
-    setVersion(null);
-    setSource(null);
+    const cachedVersion = peekApi(`/regulations/versions/${versionId}`);
+    if (!cachedVersion.hit) {
+      setVersion(null);
+      setSource(null);
+    }
     action(load);
-  }, [load, action]);
+  }, [load, action, versionId]);
 
   if (!version) {
     return (
-      <div className="p-12 text-center flex flex-col items-center justify-center">
-        <div className="w-8 h-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin mb-2"></div>
-        <p className="text-xs font-semibold text-slate-500">Đang nạp chi tiết phiên bản quy chế...</p>
+      <div className="py-2" role="status" aria-busy="true">
+        <SkeletonDetail />
+        <span className="sr-only">Đang nạp chi tiết phiên bản quy chế…</span>
       </div>
     );
   }
@@ -444,7 +456,7 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
       </div>}
       <div className="regulation-detail-columns">
       {/* Thông tin nguồn & Tệp đính kèm */}
-      <div className={panel + " space-y-3"}>
+      <div className={panel + " space-y-3 min-w-0"}>
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
           <FileText size={14} className="text-brand-600" />
           <span>Văn bản nguồn & Tài liệu căn cứ</span>
@@ -637,14 +649,25 @@ function Editor({ doc, versionId, catalog, refresh, action, confirmAction }) {
 
 export default function RegulationLibrary() {
   const { hasRole } = useAuth();
-  const [docs, setDocs] = useState([]);
-  const [contexts, setContexts] = useState([]);
-  const [rawContexts, setRawContexts] = useState([]);
-  const [shares, setShares] = useState([]);
-  const [orgs, setOrgs] = useState([]);
-  const [profile, setProfile] = useState({});
-  const [catalog, setCatalog] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { regulationId: selected } = useParams();
+  const cachedLibrary = peekApi('/regulations/library');
+  const cachedOrgs = peekApi('/organizations');
+  const cachedProfile = peekApi('/me/profile');
+  const cachedCatalog = peekApi('/achievements/catalogs');
+  const cachedDoc = selected ? peekApi('/regulations/documents/' + selected) : peekApi('/regulations/documents?pageSize=100');
+  const initialDocs = cachedDoc.hit ? (selected ? [cachedDoc.value] : items(cachedDoc.value)) : [];
+  const hasWarmListCache = Boolean(
+    cachedLibrary.hit && cachedOrgs.hit && cachedProfile.hit && cachedDoc.hit &&
+    (selected || (cachedDoc.value?.total ?? initialDocs.length) <= 100)
+  );
+  const [docs, setDocs] = useState(initialDocs);
+  const [contexts, setContexts] = useState(() => (cachedLibrary.hit ? deduplicateAssessmentContexts(items(cachedLibrary.value)).map(([, ctx]) => ctx) : []));
+  const [rawContexts, setRawContexts] = useState(() => (cachedLibrary.hit ? items(cachedLibrary.value) : []));
+  const [shares, setShares] = useState(() => { const c = peekApi('/regulations/shares'); return c.hit ? items(c.value) : []; });
+  const [orgs, setOrgs] = useState(() => (cachedOrgs.hit ? items(cachedOrgs.value) : []));
+  const [profile, setProfile] = useState(() => (cachedProfile.hit ? (cachedProfile.value || {}) : {}));
+  const [catalog, setCatalog] = useState(() => (cachedCatalog.hit ? (cachedCatalog.value?.achievementTypes || []) : []));
+  const [loading, setLoading] = useState(!hasWarmListCache);
   const [busy, setBusy] = useState(0);
   const [confirmation, setConfirmation] = useState(null);
   const [confirming, setConfirming] = useState(false);
@@ -657,10 +680,9 @@ export default function RegulationLibrary() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [listPage, setListPage] = useState(1);
   const listPageSize = 10;
-  const [viewMode, setViewMode] = useState('table');
+  const [viewMode, setViewMode] = useState(() => (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches ? 'grid' : 'table'));
   
   // Selected inspection document
-  const { regulationId: selected } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [sharingOpen, setSharingOpen] = useState(false);
@@ -985,9 +1007,9 @@ export default function RegulationLibrary() {
           </div>}
           <div data-tour="regulations-list">
           {loading ? (
-            <div className="p-12 text-center flex flex-col items-center justify-center">
-              <div className="w-8 h-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin mb-2"></div>
-              <p className="text-xs font-semibold text-slate-500">Đang tải kho quy chế…</p>
+            <div className="py-2" role="status" aria-busy="true">
+              <SkeletonCards count={3} />
+              <span className="sr-only">Đang tải kho quy chế…</span>
             </div>
           ) : (
             <>
@@ -999,17 +1021,17 @@ export default function RegulationLibrary() {
                   </p>
                 ) : viewMode === 'table' ? (
                   <div className="vault-table-wrap mt-2">
-                    <table className="vault-table">
+                    <table className="vault-table min-w-[720px]">
                       <caption className="sr-only">Quy chế đang áp dụng</caption>
                       <thead>
                         <tr>
-                          <th scope="col" className="text-center">Tên quy chế</th>
-                          <th scope="col" className="text-center">Nhóm</th>
-                          <th scope="col" className="text-center">Tổ chức</th>
-                          <th scope="col" className="text-center">Hiệu lực</th>
-                          <th scope="col" className="text-center">Tiêu chí</th>
-                          <th scope="col" className="text-center">Trạng thái</th>
-                          <th scope="col" className="text-center">Thao tác</th>
+                          <th scope="col" className="min-w-[220px] text-center">Tên quy chế</th>
+                          <th scope="col" className="whitespace-nowrap text-center">Nhóm</th>
+                          <th scope="col" className="min-w-[150px] text-center">Tổ chức</th>
+                          <th scope="col" className="whitespace-nowrap text-center">Hiệu lực</th>
+                          <th scope="col" className="whitespace-nowrap text-center">Tiêu chí</th>
+                          <th scope="col" className="whitespace-nowrap text-center">Trạng thái</th>
+                          <th scope="col" className="whitespace-nowrap text-center">Thao tác</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1162,16 +1184,16 @@ export default function RegulationLibrary() {
                   <p className="p-8 text-center text-xs text-slate-500">Không tìm thấy quy chế phù hợp trong danh mục quản lý của bạn. Hãy chọn danh mục khác hoặc nhấn “Tạo quy chế”.</p>
                 ) : viewMode === 'table' ? (
                   <div className="vault-table-wrap mt-2">
-                    <table className="vault-table">
+                    <table className="vault-table min-w-[680px]">
                       <caption className="sr-only">Danh sách quy chế</caption>
                       <thead>
                         <tr>
-                          <th scope="col" className="text-center">Tên quy chế</th>
-                          <th scope="col" className="text-center">Nhóm</th>
-                          <th scope="col" className="text-center">Chủ sở hữu</th>
-                          <th scope="col" className="text-center">Phiên bản</th>
-                          <th scope="col" className="text-center">Tiêu chí</th>
-                          <th scope="col" className="text-center">Thao tác</th>
+                          <th scope="col" className="min-w-[220px] text-center">Tên quy chế</th>
+                          <th scope="col" className="whitespace-nowrap text-center">Nhóm</th>
+                          <th scope="col" className="min-w-[150px] text-center">Chủ sở hữu</th>
+                          <th scope="col" className="whitespace-nowrap text-center">Phiên bản</th>
+                          <th scope="col" className="whitespace-nowrap text-center">Tiêu chí</th>
+                          <th scope="col" className="whitespace-nowrap text-center">Thao tác</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1348,9 +1370,14 @@ export default function RegulationLibrary() {
           </div>
         </section>}
 
-        {selected && loading && <p role="status">Đang tải quy chế…</p>}
+        {selected && loading && (
+          <div className="py-2" role="status" aria-busy="true">
+            <SkeletonDetail />
+            <span className="sr-only">Đang tải quy chế…</span>
+          </div>
+        )}
         {selected && !loading && !selectedDoc && <Link className={secondary} to="/regulations">Về Kho quy chế</Link>}
-        {selectedDoc && <div className="space-y-4">
+        {selectedDoc && <div className="space-y-4 min-w-0">
           <Link className="min-h-11 inline-flex items-center text-brand-700 underline dark:text-blue-300" to="/regulations">← Quay lại Kho quy chế</Link>
           <header className="vault-page-header" data-tour="regulation-detail-header">
             <div><h1>{selectedDoc.name}</h1><p className="vault-meta">{selectedDoc.code} · Chủ sở hữu: {selectedDoc.owner_type === 'PERSONAL' ? 'Cá nhân' : name(selectedDoc.owner_organization_id)}</p></div>
@@ -1413,15 +1440,15 @@ export default function RegulationLibrary() {
             </div>
           )}
               {/* Chọn phiên bản & Nút tạo bản nháp */}
-              <div className="px-4 py-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+              <div className="px-4 py-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 flex-1 min-w-0 w-full">
                     <label htmlFor="regulation-version-select" className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 shrink-0">
                       Phiên bản
                     </label>
                     <select
                       id="regulation-version-select"
-                      className="min-h-10 flex-1 max-w-md rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-2xs hover:border-[#154696] focus:border-[#154696] focus:outline-none cursor-pointer dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 transition-colors"
+                      className="min-h-10 w-full min-w-0 flex-1 max-w-full sm:max-w-md rounded-xl border border-slate-300 bg-white px-3 py-2 text-base md:text-sm font-medium text-slate-800 shadow-2xs hover:border-[#154696] focus:border-[#154696] focus:outline-none cursor-pointer dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 transition-colors"
                       value={version}
                       onChange={e => setVersion(e.target.value)}
                     >

@@ -10,7 +10,7 @@ import { Plus, FileArchive, Sparkles, RotateCcw, Paperclip } from 'lucide-react'
 import { api, array, saveBlob } from '../services/vaultApi';
 import { useLoad } from '../hooks/useLoad';
 import { Page } from '../components/common/VaultPage';
-import { ErrorMessage, Field, Empty, Load, DateText, conclusionLabel } from '../components/common/VaultPrimitives';
+import { ErrorMessage, Field, Empty, Load, DateText, SkeletonDetail, conclusionLabel } from '../components/common/VaultPrimitives';
 import { input, button, secondary, panel } from '../components/common/vaultStyles';
 import { localDay } from '../components/calendar/calendarDates';
 
@@ -493,7 +493,8 @@ export function Discovery() {
     if (!directResults[id]) setDetailTab('structured');
     setError(null);
     if (window.matchMedia('(max-width: 767px)').matches) {
-      requestAnimationFrame(() => detailHeading.current?.focus());
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      requestAnimationFrame(() => detailHeading.current?.focus({ preventScroll: true }));
     }
   }
 
@@ -767,13 +768,13 @@ export function Discovery() {
           <ErrorMessage error={error} />
           {active && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700" role="tablist">
-              <div className="flex items-center gap-5">
+              <div className="flex items-center gap-4 sm:gap-5 overflow-x-auto max-w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <button
                   type="button"
                   role="tab"
                   aria-selected={detailTab === 'structured'}
                   onClick={() => setDetailTab('structured')}
-                  className={`inline-flex items-center gap-2 pb-2.5 px-1 -mb-px text-sm font-bold border-b-2 transition-colors ${
+                  className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 sm:gap-2 pb-2.5 px-1 -mb-px text-sm font-bold border-b-2 transition-colors ${
                     detailTab === 'structured'
                       ? 'border-[#154696] text-[#154696] dark:border-blue-400 dark:text-blue-300'
                       : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -791,14 +792,14 @@ export function Discovery() {
                   role="tab"
                   aria-selected={detailTab === 'ai'}
                   onClick={() => setDetailTab('ai')}
-                  className={`inline-flex items-center gap-1.5 pb-2.5 px-1 -mb-px text-sm font-bold border-b-2 transition-colors ${
+                  className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 pb-2.5 px-1 -mb-px text-sm font-bold border-b-2 transition-colors ${
                     detailTab === 'ai'
                       ? 'border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-300'
                       : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
-                  <Sparkles size={14} className={detailTab === 'ai' ? 'text-amber-600 dark:text-amber-400' : 'text-amber-500'} />
-                  <span>AI phân tích (Tham khảo)</span>
+                  <Sparkles size={14} className={detailTab === 'ai' ? 'shrink-0 text-amber-600 dark:text-amber-400' : 'shrink-0 text-amber-500'} />
+                  <span>AI phân tích<span className="hidden sm:inline"> (Tham khảo)</span></span>
                   {directResult && (
                     <span className="px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-200">
                       {conclusionLabel(directResult.conclusion)}
@@ -890,9 +891,14 @@ export function Discovery() {
           )}
 
           {detailTab === 'structured' && (!active ? <p className="vault-meta mt-3">Tiêu chí và kết quả sẽ hiện ở đây khi có quy chế để xem.</p> :
-            showInitialLoad ? <Load state={activeState}>{null}</Load> :
+            showInitialLoad ? <Load state={activeState} variant="detail">{null}</Load> :
             <div className={isFetchingNew ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-              {!(displayRun || displayVersion) ? <p role="status" className="vault-meta mt-3">Đang tải chi tiết…</p> : <>
+              {!(displayRun || displayVersion) ? (
+                <div className="mt-4" role="status" aria-busy="true">
+                  <SkeletonDetail />
+                  <span className="sr-only">Đang tải chi tiết…</span>
+                </div>
+              ) : <>
               {displayRun && <div className="assessment-run-header mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-4">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">

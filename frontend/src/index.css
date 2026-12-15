@@ -94,7 +94,7 @@
 
   /* Soft UI Input Component */
   .soft-input {
-    @apply bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-500 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#154696]/20 focus:border-[#154696] transition-all duration-200;
+    @apply bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-500 rounded-xl px-3.5 py-2.5 text-base md:text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#154696]/20 focus:border-[#154696] transition-all duration-200;
   }
 
   /* Pill Tab Active/Inactive */
@@ -863,6 +863,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: #154696; }
 .dark .soft-btn-secondary:disabled, .dark .soft-btn-primary:disabled,
 .dark .soft-btn-danger:disabled { background: #334155; color: #94a3b8; border-color: #475569; }
 @media (max-width: 640px) {
+  .vault-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 16px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .vault-tabs::-webkit-scrollbar { display: none; }
+  .vault-tabs > button { white-space: nowrap; flex-shrink: 0; }
   .vault-modal { width: calc(100% - 16px); max-height: 94dvh; border-radius: 16px; }
   .vault-modal-heading, .vault-modal-body { padding: 16px; }
   .vault-modal-heading { gap: 12px; align-items: flex-start; }
@@ -1525,6 +1534,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: #154696; }
   color: #f8fafc;
 }
 .dark .vault-modal-heading {
+  background: #1e293b;
   border-color: #334155;
 }
 .dark .vault-modal-heading h2 {

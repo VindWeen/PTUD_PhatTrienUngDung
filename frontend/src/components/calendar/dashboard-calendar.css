@@ -8,15 +8,22 @@
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
 }
 
+.interactive-calendar .dash-section-head {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .cal-header-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .cal-btn-add {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 8px 14px;
   border-radius: 12px;
@@ -25,6 +32,8 @@
   color: #154696;
   font-size: 0.82rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.2s;
 }
 .cal-btn-add:hover { background: #d4e2f7; }
@@ -36,9 +45,60 @@
   color: #475569; 
   font-size: 0.82rem; 
   font-weight: 600; 
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.2s;
 }
 .cal-btn-today:hover { background: #f8fafc; color: #0f172a; }
+
+.dark .cal-btn-add {
+  background: rgba(37, 99, 235, 0.22);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #bfdbfe;
+}
+.dark .cal-btn-add:hover {
+  background: rgba(37, 99, 235, 0.34);
+  color: #eff6ff;
+}
+.dark .cal-btn-today {
+  background: #1e293b;
+  border-color: #475569;
+  color: #e2e8f0;
+}
+.dark .cal-btn-today:hover {
+  background: #334155;
+  color: #f8fafc;
+}
+.dark .dash-month {
+  color: #f1f5f9;
+}
+.dark .dash-month button {
+  background: #1e293b;
+  border-color: #475569;
+  color: #cbd5e1;
+}
+.dark .dash-month button:hover {
+  background: #334155;
+  border-color: #64748b;
+  color: #f8fafc;
+}
+
+@media (max-width: 639px) {
+  .interactive-calendar {
+    padding: 18px;
+    border-radius: 20px;
+  }
+  .interactive-calendar .dash-section-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cal-header-actions {
+    width: 100%;
+  }
+  .cal-btn-add {
+    flex: 1;
+  }
+}
 
 .cal-full-container {
   margin-top: 18px;

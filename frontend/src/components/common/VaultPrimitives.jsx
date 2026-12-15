@@ -39,15 +39,91 @@ export function Empty({ children, action }) {
   );
 }
 
-export function Load({ state, children }) {
-  if (state.loading) return <div className="vault-loading" role="status">
-    <div aria-hidden="true" className="vault-loading-line" />
-    <div aria-hidden="true" className="vault-loading-line is-short" />
-    <span className="vault-meta">Đang tải dữ liệu…</span>
-  </div>;
+export function SkeletonBlock({ className = '' }) {
+  return <div aria-hidden="true" className={`animate-pulse rounded-lg bg-slate-200/80 dark:bg-slate-700/60 ${className}`} />;
+}
+
+export function SkeletonCards({ count = 3 }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+      {Array.from({ length: count }).map((_, index) => (
+        <div key={index} className="rounded-xl border border-slate-200/80 bg-white p-4 space-y-3 dark:border-slate-700/80 dark:bg-slate-800/70">
+          <div className="flex items-center justify-between gap-2">
+            <SkeletonBlock className="h-4 w-24 rounded-full" />
+            <SkeletonBlock className="h-5 w-20 rounded-full" />
+          </div>
+          <SkeletonBlock className="h-5 w-4/5" />
+          <div className="space-y-1.5 pt-1">
+            <SkeletonBlock className="h-3.5 w-3/4" />
+            <SkeletonBlock className="h-3.5 w-1/2" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function SkeletonList({ rows = 3 }) {
+  return (
+    <div className="space-y-2.5" aria-hidden="true">
+      {Array.from({ length: rows }).map((_, index) => (
+        <div key={index} className="rounded-xl border border-slate-200/80 bg-white p-3.5 space-y-2.5 dark:border-slate-700/80 dark:bg-slate-800/70">
+          <div className="flex items-center justify-between gap-3">
+            <SkeletonBlock className="h-4 w-3/5" />
+            <SkeletonBlock className="h-5 w-16 rounded-full shrink-0" />
+          </div>
+          <SkeletonBlock className="h-3.5 w-2/5" />
+          <SkeletonBlock className="h-2 w-full rounded-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function SkeletonDetail() {
+  return (
+    <div className="space-y-4" aria-hidden="true">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2 flex-1 min-w-[200px]">
+          <SkeletonBlock className="h-6 w-2/3" />
+          <SkeletonBlock className="h-3.5 w-1/2" />
+        </div>
+        <SkeletonBlock className="h-10 w-32 rounded-xl shrink-0" />
+      </div>
+      <div className="grid gap-3">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div key={index} className="rounded-xl border border-slate-200/80 bg-white p-4 space-y-2.5 dark:border-slate-700/80 dark:bg-slate-800/70">
+            <SkeletonBlock className="h-4 w-3/4" />
+            <SkeletonBlock className="h-3.5 w-1/2" />
+            <SkeletonBlock className="h-12 w-full rounded-lg" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function Load({ state, children, variant = 'list', skeleton }) {
+  if (state.loading) {
+    return (
+      <div className="py-2" role="status" aria-busy="true">
+        {skeleton || (
+          variant === 'cards' ? <SkeletonCards /> :
+          variant === 'detail' ? <SkeletonDetail /> :
+          variant === 'compact' ? (
+            <div className="space-y-2.5 py-2" aria-hidden="true">
+              <SkeletonBlock className="h-4 w-full max-w-md" />
+              <SkeletonBlock className="h-3.5 w-2/3 max-w-xs" />
+            </div>
+          ) : <SkeletonList />
+        )}
+        <span className="sr-only">Đang tải dữ liệu…</span>
+      </div>
+    );
+  }
   if (state.error) return <div className="space-y-2">
     <ErrorMessage error={state.error} />
-    {state.reload && <button type="button" className={secondary} onClick={state.reload}>Thử tải lại</button>}
+    {state.reload && <button type="button" className={secondary} onClick={() => state.reload({ fresh: true })}>Thử tải lại</button>}
   </div>;
   return children;
 }
@@ -72,6 +148,7 @@ export const displayLabel = value => ({
   DRAFT: 'Bản nháp', PUBLISHED: 'Đã công bố', PENDING: 'Đang chờ phản hồi', ACCEPTED: 'Đã đồng ý', DECLINED: 'Đã từ chối', REVOKED: 'Đã thu hồi', EXPIRED: 'Đã hết hạn',
   ACTIVE: 'Đang hoạt động', DISABLED: 'Đã vô hiệu hóa',
   UNIVERSITY: 'Trường', FACULTY: 'Khoa', DEPARTMENT: 'Bộ môn', CLASS: 'Lớp', COMPANY: 'Doanh nghiệp', TEAM: 'Nhóm', OTHER: 'Khác',
+  STUDENT: 'Sinh viên', LECTURER: 'Giảng viên', STAFF: 'Nhân viên',
   SYSTEM_ADMIN: 'Quản trị hệ thống', REGULATION_MANAGER: 'Quản lý quy chế',
   Modern: 'Hiện đại', Academic: 'Học thuật', Minimalist: 'Tối giản',
 }[value] || conclusionLabel(value));

@@ -6,16 +6,26 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { request } from '../services/request';
+import { peekApi } from '../services/vaultApi';
+import { SkeletonBlock } from '../components/common/VaultPrimitives';
 import DashboardCalendar from '../components/calendar/DashboardCalendar';
 
 function useDashboardData(url) {
-  const [data, setData] = useState(null), [error, setError] = useState(null);
-  useEffect(() => { 
-    let active = true; 
-    request({ url, fresh: true })
+  const initial = peekApi(url);
+  const [data, setData] = useState(() => (initial.hit ? initial.value : null));
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    const cached = peekApi(url);
+    if (cached.hit) {
+      setData(cached.value);
+      setError(null);
+      return;
+    }
+    let active = true;
+    request({ url })
       .then(value => { if (active) setData(value); })
-      .catch(err => { if (active) setError(err); }); 
-    return () => { active = false; }; 
+      .catch(err => { if (active) setError(err); });
+    return () => { active = false; };
   }, [url]);
   return { data, error };
 }
@@ -114,7 +124,18 @@ export default function Dashboard() {
               Không tải được số liệu: {summary.error.message}
             </p>
           ) : !summary.data ? (
-            <div className="dash-summary-loading">Đang tải số liệu tổng quan…</div>
+            <div className="dash-summary-bars mt-3" role="status" aria-busy="true">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="metric-item space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <SkeletonBlock className="h-3.5 w-36" />
+                    <SkeletonBlock className="h-3.5 w-14" />
+                  </div>
+                  <SkeletonBlock className="h-2.5 w-full rounded-full" />
+                </div>
+              ))}
+              <span className="sr-only">Đang tải số liệu tổng quan…</span>
+            </div>
           ) : (
             <div className="dash-summary-bars">
               <div className="metric-item">
@@ -206,7 +227,21 @@ export default function Dashboard() {
               Không tải được mục tiêu: {goals.error.message}
             </p>
           ) : !goals.data ? (
-            <p className="text-sm text-slate-500 mt-4">Đang tải mục tiêu…</p>
+            <div className="space-y-3 mt-4" role="status" aria-busy="true">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="rounded-2xl border border-slate-200/80 dark:border-slate-700/70 p-3.5 space-y-2.5">
+                  <div className="flex items-center gap-3">
+                    <SkeletonBlock className="h-9 w-9 rounded-xl shrink-0" />
+                    <div className="flex-1 space-y-1.5">
+                      <SkeletonBlock className="h-4 w-3/4" />
+                      <SkeletonBlock className="h-3 w-1/3" />
+                    </div>
+                  </div>
+                  <SkeletonBlock className="h-2 w-full rounded-full" />
+                </div>
+              ))}
+              <span className="sr-only">Đang tải mục tiêu…</span>
+            </div>
           ) : !items.length ? (
             <div className="dash-goals-empty">
               <Target size={28} aria-hidden="true" />

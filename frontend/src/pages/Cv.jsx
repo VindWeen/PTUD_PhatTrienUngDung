@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -55,8 +55,45 @@ export function Cv({ embedded = false }) {
   const [drawerTab, setDrawerTab] = useState('templates');
   const [fullscreen, setFullscreen] = useState(false);
   const [zoom, setZoom] = useState(0.9);
+  const [manualZoom, setManualZoom] = useState(null);
+  const [autoFitZoom, setAutoFitZoom] = useState(1);
+  const [sheetHeight, setSheetHeight] = useState(1123);
+  const canvasRef = useRef(null);
+  const sheetRef = useRef(null);
   const [customTemplates, setCustomTemplates] = useState([]);
   const [showCustomModal, setShowCustomModal] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const width = canvas.clientWidth;
+      if (!width) return;
+      const horizontalPad = width < 640 ? 24 : 64;
+      const fit = Math.max(0.28, Math.min(1, (width - horizontalPad) / 794));
+      setAutoFitZoom(Number(fit.toFixed(3)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [drawerOpen, fullscreen]);
+
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const h = sheet.scrollHeight || sheet.offsetHeight || 1123;
+      setSheetHeight(Math.max(1123, h));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(sheet);
+    return () => observer.disconnect();
+  }, []);
+
+  const isCompactCanvas = autoFitZoom < 0.88;
+  const effectiveZoom = manualZoom !== null ? manualZoom : (isCompactCanvas ? autoFitZoom : zoom);
 
   const [form, setForm] = useState({
     slug: '',
@@ -341,19 +378,38 @@ export function Cv({ embedded = false }) {
               Mẫu: {currentTemplate.name}
             </span>
 
-            <div className="hidden md:flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 text-xs">
-              {[0.75, 0.9, 1].map(val => (
+            <div className="flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 text-xs">
+              {isCompactCanvas && (
                 <button
-                  key={val}
                   type="button"
-                  onClick={() => setZoom(val)}
-                  className={`px-2 py-1 rounded-lg font-semibold transition-colors ${
-                    zoom === val ? 'bg-brand-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  onClick={() => setManualZoom(null)}
+                  className={`px-2 py-1 rounded-lg font-semibold transition-colors whitespace-nowrap ${
+                    manualZoom === null ? 'bg-brand-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {Math.round(val * 100)}%
+                  Vừa khung
                 </button>
-              ))}
+              )}
+              {[0.75, 0.9, 1].map(val => {
+                const active = manualZoom !== null ? manualZoom === val : (!isCompactCanvas && zoom === val);
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => {
+                      setZoom(val);
+                      setManualZoom(isCompactCanvas ? val : null);
+                    }}
+                    className={`px-2 py-1 rounded-lg font-semibold transition-colors ${
+                      val === 0.9 && isCompactCanvas ? 'hidden md:inline-flex ' : ''
+                    }${
+                      active ? 'bg-brand-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {Math.round(val * 100)}%
+                  </button>
+                );
+              })}
             </div>
 
             <button
@@ -627,7 +683,7 @@ export function Cv({ embedded = false }) {
                           placeholder="VD: Thực tập sinh Frontend / Content Leader"
                         />
                       </Field>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <Field label="Số điện thoại">
                           <input
                             className={input}
@@ -669,7 +725,7 @@ export function Cv({ embedded = false }) {
                           Thành tích từ kho ({form.selectedAchievementIds?.length || 0})
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <input
                           type="search"
                           className={input}
@@ -740,34 +796,44 @@ export function Cv({ embedded = false }) {
 
           {/* Canvas Preview Toàn Trang */}
           <div
+            ref={canvasRef}
             data-tour="cv-preview"
-            className={`cv-canvas-scroll flex-1 overflow-auto bg-slate-200/80 dark:bg-slate-950/80 p-4 sm:p-8 flex justify-center items-start print:bg-white print:p-0 print:overflow-visible ${
-              fullscreen ? '' : 'min-h-[700px] lg:max-h-[calc(100vh-190px)]'
+            className={`cv-canvas-scroll flex-1 overflow-auto bg-slate-200/80 dark:bg-slate-950/80 p-3 sm:p-8 print:bg-white print:p-0 print:overflow-visible ${
+              fullscreen ? '' : 'min-h-[460px] lg:min-h-[700px] lg:max-h-[calc(100vh-190px)]'
             }`}
           >
             <div
-              className="cv-canvas-scale origin-top transition-transform duration-150 print:!transform-none"
-              style={{ transform: `scale(${zoom})`, marginBottom: `${(zoom - 1) * 1123}px` }}
+              className="mx-auto print:!w-auto print:!h-auto"
+              style={{
+                width: `${Math.round(794 * effectiveZoom)}px`,
+                height: `${Math.round(sheetHeight * effectiveZoom)}px`,
+              }}
             >
-              <CvDocument
-                fullName={profileDraft.fullName || user?.fullName || 'Họ và tên'}
-                headline={form.headline || profileDraft.headline || 'Chức danh / Vị trí ứng tuyển'}
-                bio={attributes.objective || form.bio}
-                templateId={form.templateId}
-                customTemplateConfig={activeCustomConfig}
-                email={form.showEmail ? user?.email : ''}
-                phone={form.showPhone ? profileDraft.phone : ''}
-                birthDate={form.showBirthDate ? profileDraft.birthDate : ''}
-                address={form.showAddress ? attributes.address : ''}
-                website={form.showWebsite ? attributes.website : ''}
-                avatarStorageKey={profileDraft.avatarStorageKey}
-                showAvatar={form.showAvatar}
-                profileAttributes={attributes}
-                achievements={chosenAchievements}
-                layout={currentLayout}
-                editable
-                onLayoutChange={nextLayout => setForm(old => ({ ...old, layout: nextLayout }))}
-              />
+              <div
+                ref={sheetRef}
+                className="cv-canvas-scale origin-top-left transition-transform duration-150 print:!transform-none"
+                style={{ width: '794px', transform: `scale(${effectiveZoom})` }}
+              >
+                <CvDocument
+                  fullName={profileDraft.fullName || user?.fullName || 'Họ và tên'}
+                  headline={form.headline || profileDraft.headline || 'Chức danh / Vị trí ứng tuyển'}
+                  bio={attributes.objective || form.bio}
+                  templateId={form.templateId}
+                  customTemplateConfig={activeCustomConfig}
+                  email={form.showEmail ? user?.email : ''}
+                  phone={form.showPhone ? profileDraft.phone : ''}
+                  birthDate={form.showBirthDate ? profileDraft.birthDate : ''}
+                  address={form.showAddress ? attributes.address : ''}
+                  website={form.showWebsite ? attributes.website : ''}
+                  avatarStorageKey={profileDraft.avatarStorageKey}
+                  showAvatar={form.showAvatar}
+                  profileAttributes={attributes}
+                  achievements={chosenAchievements}
+                  layout={currentLayout}
+                  editable
+                  onLayoutChange={nextLayout => setForm(old => ({ ...old, layout: nextLayout }))}
+                />
+              </div>
             </div>
           </div>
         </div>

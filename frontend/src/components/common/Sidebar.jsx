@@ -56,7 +56,7 @@ export default function Sidebar() {
     <NavLink key={to} to={to} title={label} aria-label={accessibleLabel(to, label)}
       className={({isActive}) => `min-w-0 min-h-14 flex-1 rounded-2xl flex flex-col items-center justify-center transition-colors ${isActive ? 'bg-white/20 text-white' : 'text-slate-200 hover:text-white hover:bg-white/10'}`}>
       <span className="relative"><Icon className="w-5 h-5" /></span>
-      <span className="max-w-full truncate px-1 text-[11px] mt-1 font-medium">{to === '/kpi' ? 'Mục tiêu' : to === '/me/ai-forecast' ? 'Đối chiếu' : label}</span>
+      <span className="max-w-full truncate px-1 text-[11px] mt-1 font-medium">{to === '/achievements' ? 'Thành tích' : to === '/kpi' ? 'Mục tiêu' : to === '/me/ai-forecast' ? 'Đối chiếu' : label}</span>
     </NavLink>
   );
 

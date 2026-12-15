@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, X, Bell, Clock, MapPin, CheckCircle2 } from 'lucide-react';
 import { request } from '../../services/request';
+import { peekApi } from '../../services/vaultApi';
 import './dashboard-calendar.css';
 import { startOfDay, sameDay, localInput, intersectsDay } from './calendarDates';
 
@@ -33,7 +34,9 @@ const eventRange = event => {
 
 export default function DashboardCalendar() {
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
-  const [events, setEvents] = useState(null), [loadError, setLoadError] = useState(null);
+  const initialEvents = peekApi('/me/calendar/events');
+  const [events, setEvents] = useState(() => (initialEvents.hit && Array.isArray(initialEvents.value) ? initialEvents.value : null));
+  const [loadError, setLoadError] = useState(null);
   const [activeDate, setActiveDate] = useState(() => startOfDay(new Date()));
   const [selected, setSelected] = useState(null);
   const [form, setForm] = useState(null), [editingId, setEditingId] = useState(null);
@@ -41,13 +44,13 @@ export default function DashboardCalendar() {
   const dialog = useRef(null), trigger = useRef(null), saving = useRef(false);
   const today = new Date();
 
-  const load = useCallback(async () => {
-    try { 
-      const data = await request({ url: '/me/calendar/events', fresh: true }); 
-      setEvents(Array.isArray(data) ? data : []); 
-      setLoadError(null); 
-    } catch (error) { 
-      setLoadError(error); 
+  const load = useCallback(async ({ fresh = false } = {}) => {
+    try {
+      const data = await request({ url: '/me/calendar/events', ...(fresh ? { fresh: true } : {}) });
+      setEvents(Array.isArray(data) ? data : []);
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(error);
     }
   }, []);
 
@@ -169,7 +172,7 @@ export default function DashboardCalendar() {
 
       {loadError && (
         <div role="alert" className="cal-load-error">
-          Không tải được lịch: {loadError.message} <button type="button" onClick={load}>Thử lại</button>
+          Không tải được lịch: {loadError.message} <button type="button" onClick={() => load({ fresh: true })}>Thử lại</button>
         </div>
       )}
 
@@ -323,7 +326,7 @@ export default function DashboardCalendar() {
                     <p className="font-semibold text-slate-700">Ngày này chưa có sự kiện</p>
                     <p className="text-xs text-slate-500 mt-1">
                       {form && !editingId
-                        ? 'Điền thông tin ở khung bên phải để thêm sự kiện cho ngày này.'
+                        ? 'Điền thông tin vào biểu mẫu để thêm sự kiện cho ngày này.'
                         : 'Bạn có thể tạo lịch xét duyệt, hạn nộp hoặc ghi chú mới.'}
                     </p>
                     {!form && (

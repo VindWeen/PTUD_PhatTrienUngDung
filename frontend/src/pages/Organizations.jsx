@@ -351,8 +351,8 @@ export function Organizations() {
       {/* DANH SÁCH CÁC TỔ CHỨC CỦA BẠN */}
       <section hidden={!!selected} className={panel}>
         <h2 className="text-lg font-bold mb-4 text-slate-800 dark:text-slate-100">Tổ chức của bạn</h2>
-        <Load state={profile}>
-          <Load state={state}>
+        <Load state={profile} variant="cards">
+          <Load state={state} variant="cards">
             {!mine.length ? (
               <Empty action={<button className={secondary} onClick={() => setShowInvites(true)}>Xem lời mời tham gia</button>}>
                 Bạn chưa tham gia tổ chức nào. Hãy kiểm tra lời mời hoặc tạo nhóm độc lập.
@@ -667,54 +667,118 @@ function OrganizationMembers({ organizationId, members, canView, canEdit, canMan
 
   function renderTable(people, isMembership) {
     return (
-      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-slate-600 dark:bg-slate-900 dark:text-slate-300">
-            <tr>
-              <th scope="col" className="px-4 py-3">Họ tên / Email</th>
-              {isMembership && <th scope="col" className="px-4 py-3">Khoa / Đơn vị</th>}
-              {isMembership && <th scope="col" className="px-4 py-3">Vai trò</th>}
-              {canEdit && <th scope="col" className="px-4 py-3">Quyền</th>}
-              {(canEdit || (isMembership && canManage)) && <th scope="col" className="px-4 py-3">Thao tác</th>}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-            {people.map(person => {
-              const grants = byUser.get(String(person.user_id)) || [];
-              const manager = grants.some(g => g.permission_code === 'ACCESS_MANAGE');
-              const direct = !person.organization_id || String(person.organization_id) === String(organizationId);
-              const editable = direct && (!manager || canManageManagers);
-              return (
-                <tr key={person.user_id}>
-                  <td className="px-4 py-3">
-                    <strong className="block">{person.full_name || person.email}</strong>
-                    {person.full_name && <span className="block text-xs text-slate-600 dark:text-slate-300">{person.email}</span>}
-                  </td>
-                  {isMembership && <td className="px-4 py-3"><div className="space-y-1">{(person.memberships || [person]).map(member => (
-                    <div key={member.organization_id || organizationId}>{member.organization_name || organizations.find(org => String(org.id) === String(organizationId))?.name}
-                      {member.organization_id && String(member.organization_id) !== String(organizationId) && <button type="button" className="ml-2 min-h-11 text-brand-600 underline" onClick={() => onOpenOrganization(member.organization_id)}>Xem đơn vị</button>}
-                    </div>
-                  ))}</div></td>}
-                  {isMembership && <td className="px-4 py-3">{manager ? 'Quản lý' : person.title || 'Thành viên'}</td>}
-                  {canEdit && <td className="px-4 py-3 whitespace-nowrap">{direct && accessReady ? new Set(grants.map(grant => grant.permission_code)).size + ' quyền' : '—'}</td>}
-                  {(canEdit || (isMembership && canManage)) && (
-                    <td className="px-2 py-1">
-                      <div className="flex flex-wrap">
-                        {canEdit && editable && <button type="button" aria-label={"Chỉnh sửa quyền của " + (person.full_name || person.email)} title="Chỉnh sửa quyền" disabled={!accessReady || removing !== null}
-                          className={actionClass + ' text-brand-600 dark:text-blue-300'}
-                          onClick={() => setEditor({ person, grants })}><Pencil size={17} /></button>}
-                        {isMembership && canManage && editable && memberIds.has(String(person.user_id)) && <button type="button" aria-label={"Xóa " + (person.full_name || person.email) + " khỏi tổ chức"} title="Xóa khỏi tổ chức" disabled={removing !== null}
-                          className={actionClass + ' text-rose-700 dark:text-rose-300'}
-                          onClick={() => remove(person)}><Trash2 size={17} /></button>}
-                      </div>
-                    </td>
+      <>
+        {/* Mobile card list */}
+        <div className="sm:hidden space-y-2.5">
+          {people.map(person => {
+            const grants = byUser.get(String(person.user_id)) || [];
+            const manager = grants.some(g => g.permission_code === 'ACCESS_MANAGE');
+            const direct = !person.organization_id || String(person.organization_id) === String(organizationId);
+            const editable = direct && (!manager || canManageManagers);
+            const roleText = manager ? 'Quản lý' : person.title || 'Thành viên';
+            return (
+              <article key={person.user_id} className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2 dark:border-slate-700 dark:bg-slate-800/70">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <strong className="block text-sm font-bold text-slate-900 dark:text-slate-100 break-words">{person.full_name || person.email}</strong>
+                    {person.full_name && <span className="block text-xs text-slate-600 dark:text-slate-300 break-all mt-0.5">{person.email}</span>}
+                  </div>
+                  {isMembership && (
+                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                      {roleText}
+                    </span>
                   )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                </div>
+                {isMembership && (
+                  <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                    {(person.memberships || [person]).map(member => (
+                      <div key={member.organization_id || organizationId} className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="min-w-0 break-words">{member.organization_name || organizations.find(org => String(org.id) === String(organizationId))?.name}</span>
+                        {member.organization_id && String(member.organization_id) !== String(organizationId) && (
+                          <button type="button" className="text-xs font-semibold text-brand-600 underline dark:text-blue-300 shrink-0" onClick={() => onOpenOrganization(member.organization_id)}>
+                            Xem đơn vị
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {(canEdit || (isMembership && canManage)) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-700/70">
+                    {canEdit && (
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                        {direct && accessReady ? new Set(grants.map(grant => grant.permission_code)).size + ' quyền' : '—'}
+                      </span>
+                    )}
+                    <div className="flex items-center gap-1 ml-auto">
+                      {canEdit && editable && (
+                        <button type="button" aria-label={"Chỉnh sửa quyền của " + (person.full_name || person.email)} title="Chỉnh sửa quyền" disabled={!accessReady || removing !== null}
+                          className={actionClass + ' text-brand-600 dark:text-blue-300'}
+                          onClick={() => setEditor({ person, grants })}><Pencil size={17} /></button>
+                      )}
+                      {isMembership && canManage && editable && memberIds.has(String(person.user_id)) && (
+                        <button type="button" aria-label={"Xóa " + (person.full_name || person.email) + " khỏi tổ chức"} title="Xóa khỏi tổ chức" disabled={removing !== null}
+                          className={actionClass + ' text-rose-700 dark:text-rose-300'}
+                          onClick={() => remove(person)}><Trash2 size={17} /></button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+
+        {/* Desktop / tablet table */}
+        <div className="hidden sm:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+              <tr>
+                <th scope="col" className="min-w-[200px] px-4 py-3">Họ tên / Email</th>
+                {isMembership && <th scope="col" className="min-w-[180px] px-4 py-3">Khoa / Đơn vị</th>}
+                {isMembership && <th scope="col" className="whitespace-nowrap px-4 py-3">Vai trò</th>}
+                {canEdit && <th scope="col" className="whitespace-nowrap px-4 py-3">Quyền</th>}
+                {(canEdit || (isMembership && canManage)) && <th scope="col" className="whitespace-nowrap px-4 py-3">Thao tác</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+              {people.map(person => {
+                const grants = byUser.get(String(person.user_id)) || [];
+                const manager = grants.some(g => g.permission_code === 'ACCESS_MANAGE');
+                const direct = !person.organization_id || String(person.organization_id) === String(organizationId);
+                const editable = direct && (!manager || canManageManagers);
+                return (
+                  <tr key={person.user_id}>
+                    <td className="px-4 py-3">
+                      <strong className="block">{person.full_name || person.email}</strong>
+                      {person.full_name && <span className="block text-xs text-slate-600 dark:text-slate-300">{person.email}</span>}
+                    </td>
+                    {isMembership && <td className="px-4 py-3"><div className="space-y-1">{(person.memberships || [person]).map(member => (
+                      <div key={member.organization_id || organizationId}>{member.organization_name || organizations.find(org => String(org.id) === String(organizationId))?.name}
+                        {member.organization_id && String(member.organization_id) !== String(organizationId) && <button type="button" className="ml-2 min-h-11 whitespace-nowrap text-brand-600 underline" onClick={() => onOpenOrganization(member.organization_id)}>Xem đơn vị</button>}
+                      </div>
+                    ))}</div></td>}
+                    {isMembership && <td className="px-4 py-3 whitespace-nowrap">{manager ? 'Quản lý' : person.title || 'Thành viên'}</td>}
+                    {canEdit && <td className="px-4 py-3 whitespace-nowrap">{direct && accessReady ? new Set(grants.map(grant => grant.permission_code)).size + ' quyền' : '—'}</td>}
+                    {(canEdit || (isMembership && canManage)) && (
+                      <td className="px-2 py-1">
+                        <div className="flex flex-wrap">
+                          {canEdit && editable && <button type="button" aria-label={"Chỉnh sửa quyền của " + (person.full_name || person.email)} title="Chỉnh sửa quyền" disabled={!accessReady || removing !== null}
+                            className={actionClass + ' text-brand-600 dark:text-blue-300'}
+                            onClick={() => setEditor({ person, grants })}><Pencil size={17} /></button>}
+                          {isMembership && canManage && editable && memberIds.has(String(person.user_id)) && <button type="button" aria-label={"Xóa " + (person.full_name || person.email) + " khỏi tổ chức"} title="Xóa khỏi tổ chức" disabled={removing !== null}
+                            className={actionClass + ' text-rose-700 dark:text-rose-300'}
+                            onClick={() => remove(person)}><Trash2 size={17} /></button>}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </>
     );
   }
 

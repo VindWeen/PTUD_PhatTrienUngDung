@@ -86,38 +86,38 @@ export function getOverviewSteps({ isAdmin = false, isMobile = false } = {}) {
         title: 'Tổng quan hồ sơ',
         description:
           'Theo dõi nhanh tổng số thành tích & minh chứng, mục tiêu đang theo dõi và lượt đối chiếu quy chế của bạn.',
-        side: 'left',
-        align: 'start',
+        side: isMobile ? 'top' : 'left',
+        align: isMobile ? 'center' : 'start',
       },
     },
     {
-      element: '[data-tour="dash-shortcuts"]',
+      element: isMobile ? '[data-tour="dash-shortcuts"] .dash-shortcut-card:first-child' : '[data-tour="dash-shortcuts"]',
       popover: {
         title: '4 Lối tắt thao tác nhanh',
         description:
           'Truy cập 1 chạm vào Kho thành tích, Đối chiếu quy chế, CV cá nhân và Mục tiêu.',
-        side: 'top',
+        side: isMobile ? 'bottom' : 'top',
         align: 'center',
       },
     },
     {
-      element: '[data-tour="dash-calendar"]',
+      element: isMobile ? '[data-tour="dash-calendar"] .dash-section-head' : '[data-tour="dash-calendar"]',
       popover: {
         title: 'Lịch cá nhân & Nhắc việc',
         description:
           'Bấm vào một ngày bất kỳ để thêm sự kiện, ghi chú hạn nộp hồ sơ và đặt giờ nhắc nhở trực tiếp trên trang chủ.',
-        side: 'right',
-        align: 'start',
+        side: isMobile ? 'bottom' : 'right',
+        align: isMobile ? 'center' : 'start',
       },
     },
     {
-      element: '[data-tour="dash-goals"]',
+      element: isMobile ? '[data-tour="dash-goals"] .dash-section-head' : '[data-tour="dash-goals"]',
       popover: {
         title: 'Lộ trình mục tiêu',
         description:
           'Theo dõi tiến độ từng KPI cá nhân hoặc các mục tiêu được tạo tự động từ tiêu chí còn thiếu của quy chế.',
-        side: 'left',
-        align: 'start',
+        side: isMobile ? 'bottom' : 'left',
+        align: isMobile ? 'center' : 'start',
       },
     },
   ];

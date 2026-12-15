@@ -1,13 +1,19 @@
 import { request } from './request';
+import { peekReadCache } from './readCache';
+import { readCacheKey } from './readCachePolicy';
 
 export const api = (url, method = 'GET', data, options = {}) => request({
   url,
   method,
   data,
-  fresh: true,
   ...(data instanceof FormData ? { headers: { 'Content-Type': undefined } } : {}),
   ...options
 });
+
+export function peekApi(url, options = {}) {
+  if (!url) return { hit: false, value: undefined };
+  return peekReadCache(readCacheKey({ url, method: 'GET', ...options }));
+}
 
 export const array = value => Array.isArray(value) ? value : value?.items || [];
 

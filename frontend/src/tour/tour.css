@@ -14,6 +14,14 @@
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
+@media (max-width: 1023px) {
+  .driver-popover.lhu-tour-popover {
+    padding: 14px 16px;
+    border-radius: 16px;
+    max-width: min(340px, calc(100vw - 24px));
+  }
+}
+
 .dark .driver-popover.lhu-tour-popover {
   background: #0f172a;
   color: #f1f5f9;

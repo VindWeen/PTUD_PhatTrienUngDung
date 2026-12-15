@@ -466,7 +466,7 @@ export function Achievements() {
         </div>}
 
         <div data-tour="achievements-list">
-        <Load state={source}>
+        <Load state={source} variant="cards">
           {!filteredRows.length ? (
             <Empty action={tab === 'all' && !array(state.data).length ? (
               <button className={button} onClick={() => begin()}><Plus size={16} /> Thêm thành tích đầu tiên</button>

@@ -53,7 +53,7 @@ export function Reports() {
       actions={<Link className={secondary} to="/achievements">Về kho thành tích</Link>}
     >
       <div data-tour="reports-root">
-      <Load state={state}>
+      <Load state={state} variant="cards">
         {!allItems.length ? (
           <section className={panel}>
             <Empty action={<Link className={button} to="/achievements">Về kho thành tích</Link>}>
