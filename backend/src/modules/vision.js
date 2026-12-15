@@ -4,6 +4,35 @@ import { DeepSeekProvider } from '../integrations/ai/providers/deepseekProvider.
 import { PoolProvider } from '../integrations/ai/providers/poolProvider.js';
 
 /**
+ * Render trang đầu (1-2 trang) của file PDF thành ảnh JPEG base64 data URL bằng MuPDF (WASM)
+ * giúp DeepSeek Vision đọc được cả PDF scan đóng dấu đỏ lẫn số quyết định/ngày ký dạng ảnh.
+ */
+async function renderPdfPagesToJpegDataUrls(buffer, maxPages = 2) {
+  try {
+    const mupdf = await import('mupdf');
+    const doc = mupdf.Document.openDocument(buffer, 'application/pdf');
+    const total = doc.countPages();
+    const pagesToRender = Math.min(total, maxPages);
+    const urls = [];
+    for (let i = 0; i < pagesToRender; i++) {
+      const page = doc.loadPage(i);
+      const bounds = page.getBounds();
+      const width = Math.max(1, bounds[2] - bounds[0]);
+      const height = Math.max(1, bounds[3] - bounds[1]);
+      const maxDim = Math.max(width, height);
+      const scale = Math.min(1.6, Math.max(0.8, 1500 / maxDim));
+      const pix = page.toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false, true);
+      const jpg = pix.asJPEG(82);
+      urls.push(`data:image/jpeg;base64,${Buffer.from(jpg).toString('base64')}`);
+    }
+    return urls;
+  } catch (err) {
+    console.warn('[AI Vision] MuPDF render PDF to image failed:', err.message);
+    return [];
+  }
+}
+
+/**
  * Trích xuất thông tin bằng khen/chứng nhận từ buffer file ảnh/PDF bằng AI Vision
  * Ưu tiên DeepSeek Vision (deepseek-flash, tắt thinking), fallback sang Groq, Gemini hoặc Pool.
  * Luôn fallback an toàn về chế độ nhập tay (success: true, fallback: true) nếu không có API key hoặc gặp sự cố.
@@ -76,23 +105,36 @@ Trả về DUY NHẤT một chuỗi JSON hợp lệ không có markdown backtick
     if (deepseekKey && (isDocx || mimetype.startsWith('image/') || mimetype === 'application/pdf')) {
       try {
         let dsPrompt = prompt;
+        let pdfImageUrls = [];
         if (mimetype === 'application/pdf') {
           let pdfText = '';
-          try { pdfText = (await extractSourceText(buffer, mimetype)).slice(0, 30000); } catch { pdfText = ''; }
-          dsPrompt = pdfText ? `${prompt}\nNội dung tài liệu:\n${pdfText}` : '';
+          try { pdfText = (await extractSourceText(buffer, mimetype)).slice(0, 12000); } catch { pdfText = ''; }
+          const hasText = pdfText.trim().length >= 50;
+          // PDF scan (không có text): render tối đa 2 trang đầu; PDF có text: render trang 1 để nhìn số QĐ/dấu đỏ dạng ảnh
+          pdfImageUrls = await renderPdfPagesToJpegDataUrls(buffer, hasText ? 1 : 2);
+          if (hasText) {
+            dsPrompt = `${prompt}\n(Đã đính kèm hình ảnh trang 1 để đọc số quyết định, ngày ký và con dấu nếu bị đóng dạng ảnh.)\nNội dung văn bản trích xuất:\n${pdfText}`;
+          } else if (pdfImageUrls.length > 0) {
+            dsPrompt = `${prompt}\n(Tài liệu là PDF scan dạng ảnh; hãy đọc kỹ nội dung, số quyết định, ngày ký và đơn vị ban hành trực tiếp từ các trang ảnh đính kèm.)`;
+          } else {
+            dsPrompt = '';
+          }
         }
         if (dsPrompt) {
           const dsProvider = new DeepSeekProvider(deepseekKey, config.DEEPSEEK_MODEL, config.DEEPSEEK_BASE_URL);
           const isImage = mimetype.startsWith('image/');
+          const contentParts = [{ type: 'text', text: dsPrompt }];
+          if (isImage) {
+            contentParts.push({ type: 'image_url', image_url: { url: `data:${mimetype};base64,${base64Data}` } });
+          } else if (pdfImageUrls.length > 0) {
+            for (const url of pdfImageUrls) {
+              contentParts.push({ type: 'image_url', image_url: { url } });
+            }
+          }
           const dsMessages = [
             {
               role: 'user',
-              content: isImage
-                ? [
-                    { type: 'text', text: dsPrompt },
-                    { type: 'image_url', image_url: { url: `data:${mimetype};base64,${base64Data}` } },
-                  ]
-                : dsPrompt,
+              content: contentParts.length > 1 ? contentParts : dsPrompt,
             },
           ];
           const dsResponse = await dsProvider.complete({

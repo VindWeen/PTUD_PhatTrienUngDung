@@ -418,10 +418,15 @@ export function Discovery() {
   const [downloading, setDownloading] = useState(null);
   const [directResults, setDirectResults] = useState({});
   const [directBusy, setDirectBusy] = useState(false);
+  const [detailTab, setDetailTab] = useState('structured');
+  const [criteriaFilter, setCriteriaFilter] = useState('all');
   const [fallbackNotices, setFallbackNotices] = useState({});
   const [listSearch, setListSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [expandedEvidence, setExpandedEvidence] = useState({});
+  const cancelBatchRef = useRef(false);
+  const runCacheRef = useRef(new Map());
+  const versionCacheRef = useRef(new Map());
   const selectAll = useRef(null);
   const detailHeading = useRef(null);
   const listHeading = useRef(null);
@@ -453,12 +458,17 @@ export function Discovery() {
     page: historyPage, pageSize: 10,
   }) : null);
   const activeState = runId ? result : details;
-  const run = String(result.data?.id) === String(runId) && result.data ? result.data : null;
-  const version = String(details.data?.id) === String(active?.regulation_version_id) ? details.data : null;
+  if (result.data?.id) runCacheRef.current.set(String(result.data.id), result.data);
+  if (details.data?.id) versionCacheRef.current.set(String(details.data.id), details.data);
+  const cachedRun = runId ? runCacheRef.current.get(String(runId)) || null : null;
+  const cachedVersion = active?.regulation_version_id ? versionCacheRef.current.get(String(active.regulation_version_id)) || null : null;
+  const run = (String(result.data?.id) === String(runId) && result.data) ? result.data : cachedRun;
+  const version = (String(details.data?.id) === String(active?.regulation_version_id) && details.data) ? details.data : cachedVersion;
   const displayRun = run || (runId && activeState.loading ? result.data : null);
   const displayVersion = version || (!runId && activeState.loading ? details.data : null);
   const criteria = displayRun ? array(displayRun.results).map(row => ({ criterion: row.criterion, row })) : array(displayVersion?.criteria).map(criterion => ({ criterion }));
   const showInitialLoad = Boolean(activeState.error || (activeState.loading && !displayRun && !displayVersion));
+  const isFetchingNew = Boolean(activeState.loading && ((runId && !run) || (!runId && !version)));
   const personalVisible = !canCheckOrganization || scope === 'personal';
 
   useEffect(() => {
@@ -479,12 +489,17 @@ export function Discovery() {
     setActiveKey(id);
     setPreviousRun(null);
     setMobileDetail(true);
+    setCriteriaFilter('all');
+    if (!directResults[id]) setDetailTab('structured');
     setError(null);
-    requestAnimationFrame(() => detailHeading.current?.focus({ preventScroll: !window.matchMedia('(max-width: 767px)').matches }));
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      requestAnimationFrame(() => detailHeading.current?.focus());
+    }
   }
 
   async function evaluate(items, previous = 0) {
     if (busy || !items.length) return;
+    cancelBatchRef.current = false;
     setBusy(true);
     setError(null);
     setNotice('');
@@ -493,9 +508,10 @@ export function Discovery() {
     let completed = previous;
     let firstSuccess;
     let usedRuleEngine = false;
-    setBatch({ completed, total, failures: [] });
+    setBatch({ completed, total, failures: [], cancelled: false });
     try {
       for (const [id, item] of items) {
+        if (cancelBatchRef.current) break;
         const payload = {
           regulation_version_id: Number(item.regulation_version_id),
           evaluation_date: date,
@@ -530,15 +546,18 @@ export function Discovery() {
         if (aiOk || ruleOk) {
           firstSuccess ??= id;
           completed++;
-          setBatch({ completed, total, failures: [...failures] });
+          setBatch({ completed, total, failures: [...failures], cancelled: false });
         } else {
           failures.push({ item: [id, item], error: lastErr });
         }
       }
       if (usedRuleEngine) await latest.reload();
-      if (firstSuccess) inspect(firstSuccess);
+      if (firstSuccess) {
+        setDetailTab('structured');
+        inspect(firstSuccess);
+      }
     } finally {
-      setBatch({ completed, total, failures });
+      setBatch({ completed, total, failures, cancelled: cancelBatchRef.current });
       setBusy(false);
     }
   }
@@ -572,11 +591,18 @@ export function Discovery() {
         ...(item.adoption_id ? { adoption_id: Number(item.adoption_id) } : {}),
       });
       setDirectResults(previous => ({ ...previous, [itemKey]: data }));
+      setDetailTab('ai');
     } catch (err) { setError(err); }
     finally { setDirectBusy(false); }
   }
 
   const directResult = key ? directResults[key] : null;
+  const metCriteriaCount = displayRun ? criteria.filter(({ row }) => row?.conclusion === 'MET').length : 0;
+  const unmetCriteriaCount = displayRun ? criteria.filter(({ row }) => row && row.conclusion !== 'MET').length : 0;
+  const visibleCriteria = displayRun && criteriaFilter === 'unmet'
+    ? criteria.filter(({ row }) => row && row.conclusion !== 'MET')
+    : criteria;
+  const hasEvidenceFiles = criteria.some(({ row }) => row?.evidence_files?.length > 0);
 
   return <Page title="Đối chiếu quy chế" description="Xem tiêu chí và kiểm tra hồ sơ theo ngày đối chiếu."
     actions={personalVisible ? <div data-tour="discovery-date"><Field label="Ngày đối chiếu"><input className={input} type="date" value={date} disabled={busy} onChange={event => setDay(event.target.value)} /></Field></div> : null}>
@@ -585,8 +611,8 @@ export function Discovery() {
     {!personalVisible && <OrganizationAssessment />}
     {personalVisible && <>
       {latest.error && <div className="mb-3 flex flex-wrap items-center gap-2"><ErrorMessage error={latest.error} /><button type="button" className={secondary} onClick={latest.reload}>Tải lại kết quả</button></div>}
-      <div className="assessment-workspace" data-mobile-detail={mobileDetail && !!active}>
-        <section className={panel + ' assessment-sidebar'} data-tour="discovery-sidebar">
+      <div className="assessment-workspace items-start" data-mobile-detail={mobileDetail && !!active}>
+        <section className={panel + ' assessment-sidebar lg:sticky lg:top-4'} data-tour="discovery-sidebar">
           <h2 className="text-lg font-bold" ref={listHeading} tabIndex={-1}>Quy chế đang áp dụng</h2>
           <Load state={docs}>
             {versions.length ? <>
@@ -626,14 +652,37 @@ export function Discovery() {
                     onChange={event => setSelected(event.target.checked ? [...new Set([...selected, ...visibleVersions.map(([id]) => id)])] : selected.filter(id => !visibleVersions.some(([vid]) => vid === id)))} />
                   Chọn tất cả ({visibleVersions.length})
                 </label>
-                <button type="button" className={button} disabled={busy || !selectedItems.length} onClick={() => evaluate(selectedItems)}>
-                  {busy ? 'Đang đối chiếu…' : selectedItems.length ? 'Đối chiếu (' + selectedItems.length + ')' : 'Đối chiếu'}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {busy && (
+                    <button type="button" className="px-3 py-2 rounded-xl text-xs font-semibold border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 transition-colors" onClick={() => { cancelBatchRef.current = true; }}>
+                      Dừng
+                    </button>
+                  )}
+                  <button type="button" className={button} disabled={busy || !selectedItems.length} onClick={() => evaluate(selectedItems)}>
+                    {busy ? 'Đang đối chiếu…' : selectedItems.length ? 'Đối chiếu (' + selectedItems.length + ')' : 'Đối chiếu'}
+                  </button>
+                </div>
               </div>
+              {batch && (
+                <div className="mt-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60 p-2.5 space-y-1.5" aria-live="polite">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    <span>{busy ? 'Đang đối chiếu hàng loạt…' : batch.cancelled ? 'Đã dừng đối chiếu:' : 'Hoàn tất đối chiếu:'}</span>
+                    <span className="font-mono text-[#154696] dark:text-blue-300">{batch.completed}/{batch.total} quy chế</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#154696] transition-all duration-300"
+                      style={{ width: `${batch.total ? Math.round((batch.completed / batch.total) * 100) : 0}%` }}
+                    />
+                  </div>
+                  {!busy && batch.failures.map(({ item: [id, item], error: failure }) => <div key={id} className="text-xs"><strong>{item.name}</strong><ErrorMessage error={failure} /></div>)}
+                  {!busy && batch.failures.length > 0 && <button type="button" className={secondary + ' !py-1.5 !text-xs'} onClick={() => evaluate(batch.failures.map(entry => entry.item), batch.completed)}>Thử lại mục lỗi</button>}
+                </div>
+              )}
               {!visibleVersions.length ? (
                 <p className="py-6 text-center text-xs text-slate-500">Không có quy chế nào khớp bộ lọc.</p>
               ) : (
-              <ul className="assessment-list max-h-[600px] overflow-y-auto pr-1">
+              <ul className="assessment-list max-h-[calc(100vh-320px)] min-h-[320px] overflow-y-auto pr-1">
                 {visibleVersions.map(([id, item]) => {
                   const last = summaries.get(id);
                   const formatSource = src => src.context_type === 'ORGANIZATION'
@@ -642,6 +691,9 @@ export function Discovery() {
                   const scopeLabel = item.merged_sources?.length > 1
                     ? [...new Set(item.merged_sources.map(formatSource))].join(' + ')
                     : formatSource(item);
+                  const pct = last && Number(last.criterion_count) > 0
+                    ? Math.round((Number(last.met_count || 0) / Number(last.criterion_count)) * 100)
+                    : null;
                   return <li key={id} className="assessment-row" data-active={id === key}>
                     <label className="assessment-check" title={'Chọn để đối chiếu: ' + item.name}>
                       <input type="checkbox" className="accent-brand-600" aria-label={'Chọn ' + item.name + ' · ' + scopeLabel}
@@ -650,19 +702,32 @@ export function Discovery() {
                     </label>
                     <button type="button" className="assessment-open" aria-current={id === key ? 'true' : undefined} onClick={() => inspect(id)}>
                       <span className="flex items-start justify-between gap-2">
-                        <strong className="min-w-0 break-words">{item.name}</strong>
+                        <strong className="min-w-0 break-words leading-snug">{item.name}</strong>
                         <span className="assessment-view-label shrink-0" style={{ visibility: id === key ? 'visible' : 'hidden' }} aria-hidden={id !== key}>Đang xem</span>
                       </span>
-                      <span className="vault-meta block">{item.code} · {item.version_label} · {scopeLabel}</span>
-                      <span className="mt-2 flex flex-wrap items-center gap-2">
-                        {directResults[id] ? <>
-                          <AssessmentBadge run={directResults[id]} />
-                          <span className="vault-meta">AI đọc trực tiếp · {array(directResults[id].criteria_assessment).filter(c => c.status === 'MET').length}/{array(directResults[id].criteria_assessment).length} điều khoản đạt</span>
-                        </> : last ? <>
+                      <span className="vault-meta block mt-0.5 truncate" title={`${item.version_label} · ${scopeLabel}`}>{scopeLabel} · {item.version_label}</span>
+                      <span className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {last ? <>
                           <AssessmentBadge run={last} />
-                          <span className="vault-meta">{last.met_count}/{last.criterion_count} đạt · Xét <DateText value={last.evaluation_date} />{fallbackNotices[id] ? ' · Đối chiếu tiêu chí chuẩn' : ''}</span>
+                          <span className="vault-meta">{last.met_count}/{last.criterion_count} đạt</span>
+                          {directResults[id] && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300">
+                              <Sparkles size={10} /> Có AI
+                            </span>
+                          )}
+                        </> : directResults[id] ? <>
+                          <AssessmentBadge run={directResults[id]} />
+                          <span className="vault-meta">AI tham khảo</span>
                         </> : <span className="vault-meta">{latest.loading ? 'Đang tải kết quả…' : latest.error ? 'Chưa tải được kết quả' : 'Chưa đối chiếu'}</span>}
                       </span>
+                      {pct !== null && last?.conclusion !== 'NOT_APPLICABLE' && (
+                        <span className="mt-1.5 block h-1 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                          <span
+                            className={`block h-full rounded-full ${last.conclusion === 'MET' ? 'bg-emerald-500' : pct >= 50 ? 'bg-amber-500' : 'bg-rose-400'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </span>
+                      )}
                     </button>
                   </li>;
                 })}
@@ -671,77 +736,212 @@ export function Discovery() {
             </> : <Empty action={<Link className={secondary} to="/regulations">Xem kho quy chế</Link>}>Chưa có quy chế nào có hiệu lực vào ngày này.</Empty>}
           </Load>
           {notice && <p role="status" className="vault-meta mt-3">{notice}</p>}
-          {batch && <div className="mt-3 space-y-2" aria-live="polite">
-            <p className="vault-meta">Hoàn tất {batch.completed}/{batch.total} quy chế</p>
-            {!busy && batch.failures.map(({ item: [id, item], error: failure }) => <div key={id}><strong>{item.name}</strong><ErrorMessage error={failure} /></div>)}
-            {!busy && batch.failures.length > 0 && <button type="button" className={secondary} onClick={() => evaluate(batch.failures.map(entry => entry.item), batch.completed)}>Thử lại mục lỗi</button>}
-          </div>}
         </section>
-        <section className={panel + ' assessment-detail'} aria-labelledby="assessment-detail-heading" data-tour="discovery-detail">
+        <section className={panel + ' assessment-detail min-h-[680px]'} aria-labelledby="assessment-detail-heading" data-tour="discovery-detail">
           <button type="button" className={secondary + ' assessment-back mb-3'} onClick={() => {
             setMobileDetail(false);
             requestAnimationFrame(() => listHeading.current?.focus());
           }}>Về danh sách quy chế</button>
-          <div className="space-y-3">
-            <h2 id="assessment-detail-heading" className="min-w-0 break-words text-lg font-bold" ref={detailHeading} tabIndex={-1}>{active?.name || 'Chi tiết đối chiếu'}</h2>
-            <div className="flex flex-wrap gap-2">
-              {active && <button type="button" className={button} disabled={busy || directBusy} onClick={() => evaluate([[key, active]])}>
-                {busy ? 'Đang đối chiếu…' : 'Đối chiếu ngay'}
-              </button>}
-              {active && <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border border-[#f6dc8a] bg-[#fef7e0] text-[#9a6b00] hover:bg-[#fdeeb9] dark:bg-amber-950/50 dark:border-amber-700 dark:text-amber-300 transition-colors disabled:opacity-50" disabled={directBusy || busy} onClick={() => evaluateDirect(active, key)}>
-                <Sparkles size={16} /> {directBusy ? 'AI đang đọc hồ sơ…' : 'AI đọc & đánh giá'}
-              </button>}
-              {summary && <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border border-slate-300 bg-slate-100 text-slate-800 hover:bg-[#eaf1fb] hover:border-[#154696] dark:bg-slate-800 dark:border-slate-600 dark:text-slate-100 transition-colors" onClick={() => setHistoryPage(1)}>Lịch sử chạy ({summary.history_count})</button>}
-              {previousRun?.key === key && <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border border-[#93b4e8] bg-[#eaf1fb] text-[#154696] hover:bg-[#d4e2f7] dark:bg-blue-950/60 dark:border-blue-700 dark:text-blue-200 transition-colors" onClick={() => setPreviousRun(null)}><RotateCcw size={16} /> Về kết quả mới nhất</button>}
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <h2 id="assessment-detail-heading" className="min-w-0 break-words text-lg font-bold" ref={detailHeading} tabIndex={-1}>{active?.name || 'Chi tiết đối chiếu'}</h2>
+              {summary && (
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <button type="button" className="font-semibold text-slate-600 hover:text-[#154696] dark:text-slate-300 dark:hover:text-blue-300 underline-offset-2 hover:underline transition-colors" onClick={() => setHistoryPage(1)}>
+                    Lịch sử chạy ({summary.history_count})
+                  </button>
+                  {previousRun?.key === key && (
+                    <button type="button" className="inline-flex items-center gap-1 font-semibold text-[#154696] hover:underline dark:text-blue-300" onClick={() => setPreviousRun(null)}>
+                      <RotateCcw size={13} /> Về kết quả mới nhất
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
+            {active && (
+              <button type="button" className={button + ' shrink-0'} disabled={busy || directBusy} onClick={() => evaluate([[key, active]])}>
+                {busy ? 'Đang đối chiếu…' : 'Đối chiếu ngay'}
+              </button>
+            )}
           </div>
           <ErrorMessage error={error} />
-          {directResult && <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-800 dark:bg-blue-950/30">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="flex items-center gap-1.5 text-sm text-brand-700 dark:text-blue-200"><Sparkles size={15} /> Đánh giá trực tiếp từ AI (tham khảo)</strong>
-              <AssessmentBadge run={directResult} />
+          {active && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700" role="tablist">
+              <div className="flex items-center gap-5">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'structured'}
+                  onClick={() => setDetailTab('structured')}
+                  className={`inline-flex items-center gap-2 pb-2.5 px-1 -mb-px text-sm font-bold border-b-2 transition-colors ${
+                    detailTab === 'structured'
+                      ? 'border-[#154696] text-[#154696] dark:border-blue-400 dark:text-blue-300'
+                      : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span>Đối chiếu chuẩn</span>
+                  {displayRun && (
+                    <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold ${detailTab === 'structured' ? 'bg-[#eaf1fb] text-[#154696] dark:bg-blue-950 dark:text-blue-200' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
+                      {metCriteriaCount}/{criteria.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'ai'}
+                  onClick={() => setDetailTab('ai')}
+                  className={`inline-flex items-center gap-1.5 pb-2.5 px-1 -mb-px text-sm font-bold border-b-2 transition-colors ${
+                    detailTab === 'ai'
+                      ? 'border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-300'
+                      : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Sparkles size={14} className={detailTab === 'ai' ? 'text-amber-600 dark:text-amber-400' : 'text-amber-500'} />
+                  <span>AI phân tích (Tham khảo)</span>
+                  {directResult && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-200">
+                      {conclusionLabel(directResult.conclusion)}
+                    </span>
+                  )}
+                </button>
+              </div>
+              {detailTab === 'ai' && directResult && (
+                <button
+                  type="button"
+                  className="mb-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200 transition-colors disabled:opacity-50"
+                  disabled={directBusy || busy}
+                  onClick={() => evaluateDirect(active, key)}
+                >
+                  <Sparkles size={12} /> {directBusy ? 'Đang chạy lại…' : 'Chạy lại AI'}
+                </button>
+              )}
             </div>
-            <p className="mt-2 text-sm">{directResult.summary}</p>
-            <p className="vault-meta mt-1">Nguồn: {directResult.source_mode === 'SOURCE_DOCUMENT' ? 'Văn bản quy chế gốc' : 'Tóm tắt tiêu chí'} · Đã xét {directResult.achievements_evaluated} thành tích</p>
-            {!!directResult.matched_achievements?.length && <div className="mt-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Thành tích phù hợp</p>
-              <ul className="mt-1 space-y-1 text-sm">{directResult.matched_achievements.map((m, idx) => <li key={idx}><strong>{m.title}</strong>: {m.reason}</li>)}</ul>
-            </div>}
-            {!!directResult.criteria_assessment?.length && <div className="mt-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Phân tích từng điều khoản</p>
-              <ul className="mt-1 space-y-1.5 text-sm">{directResult.criteria_assessment.map((c, idx) => <li key={idx}>
-                <span className="font-medium">{c.criterion_title}</span> — <span className="font-semibold">{conclusionLabel(c.status)}</span>
-                {c.evidence_from_achievements && <span className="vault-meta block">Minh chứng: {c.evidence_from_achievements}</span>}
-                {c.gap && <span className="block text-amber-800 dark:text-amber-300">Còn thiếu: {c.gap}</span>}
-              </li>)}</ul>
-            </div>}
-            {!!directResult.missing_or_next_steps?.length && <div className="mt-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Gợi ý bước tiếp theo</p>
-              <ul className="mt-1 list-disc pl-5 text-sm">{directResult.missing_or_next_steps.map((step, idx) => <li key={idx}>{step}</li>)}</ul>
-            </div>}
-          </div>}
-          {!active ? <p className="vault-meta mt-3">Tiêu chí và kết quả sẽ hiện ở đây khi có quy chế để xem.</p> :
-            showInitialLoad ? <Load state={activeState}>{null}</Load> :
-            <div className={activeState.loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-              {!(displayRun || displayVersion) ? <p role="status" className="vault-meta mt-3">Đang tải chi tiết…</p> : <>
-              {displayRun && <div className="assessment-run-header">
-                <AssessmentBadge run={displayRun} />
-                {displayRun.conclusion === 'NOT_APPLICABLE' && (
-                  <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                    {notApplicableHint(displayVersion || version)}
-                  </p>
+          )}
+
+          {detailTab === 'ai' && active && (
+            directResult ? (
+              <div className="mt-4 space-y-4">
+                <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong className="flex items-center gap-1.5 text-sm text-amber-900 dark:text-amber-200"><Sparkles size={15} /> Nhận định tổng quan từ AI (tham khảo)</strong>
+                    <AssessmentBadge run={directResult} />
+                  </div>
+                  <p className="mt-2 text-sm text-slate-800 dark:text-slate-100 leading-relaxed">{directResult.summary}</p>
+                  <p className="vault-meta mt-1.5">Nguồn đọc: {directResult.source_mode === 'SOURCE_DOCUMENT' ? 'Văn bản quy chế gốc' : 'Tóm tắt tiêu chí'} · Đã xét {directResult.achievements_evaluated} thành tích</p>
+                </div>
+
+                {!!directResult.criteria_assessment?.length && (
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Phân tích từng điều khoản ({directResult.criteria_assessment.length})</h3>
+                    <ul className="space-y-2">
+                      {directResult.criteria_assessment.map((c, idx) => (
+                        <li
+                          key={idx}
+                          className={`rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60 p-3.5 text-sm border-l-4 ${
+                            c.status === 'MET' ? 'border-l-emerald-500' : c.status === 'NOT_MET' ? 'border-l-rose-500' : 'border-l-amber-500'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">{c.criterion_title}</span>
+                            <AssessmentBadge run={{ conclusion: c.status }} />
+                          </div>
+                          {c.evidence_from_achievements && <p className="vault-meta mt-1.5">Minh chứng: {c.evidence_from_achievements}</p>}
+                          {c.gap && <p className="mt-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">Còn thiếu: {c.gap}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
-                <p className="vault-meta">Ngày xét <DateText value={displayRun.evaluation_date} />{displayRun.completed_at && ' · Chạy lúc ' + new Date(displayRun.completed_at).toLocaleString('vi-VN')}</p>
-                {(String(displayRun.evaluation_date).slice(0, 10) !== date || displayRun.stale || previousRun?.key === key) && <p className="vault-meta">
-                  {displayRun.stale ? 'Hồ sơ đã thay đổi. Hãy chạy lại để cập nhật kết quả.' : 'Đang hiển thị kết quả lần trước.'}
-                </p>}
-                <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold bg-[#eaf1fb] text-[#154696] border border-[#93b4e8] hover:bg-[#d4e2f7] dark:bg-blue-950/60 dark:border-blue-700 dark:text-blue-200 transition-colors disabled:opacity-50" disabled={downloading !== null}
-                  onClick={() => download('/ai/export-dossier-zip', 'minh-chung.zip', { runId: displayRun.id })}><FileArchive size={16} /> Tải minh chứng (ZIP)</button>
+
+                {!!directResult.matched_achievements?.length && (
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 p-3.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300 mb-2">Thành tích phù hợp ({directResult.matched_achievements.length})</h3>
+                    <ul className="space-y-1.5 text-sm">
+                      {directResult.matched_achievements.map((m, idx) => (
+                        <li key={idx}><strong className="text-slate-900 dark:text-slate-100">{m.title}:</strong> <span className="text-slate-700 dark:text-slate-300">{m.reason}</span></li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {!!directResult.missing_or_next_steps?.length && (
+                  <div className="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 p-3.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-[#154696] dark:text-blue-300 mb-1.5">Gợi ý bước tiếp theo</h3>
+                    <ul className="list-disc pl-5 space-y-1 text-sm text-slate-800 dark:text-slate-200">
+                      {directResult.missing_or_next_steps.map((step, idx) => <li key={idx}>{step}</li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="mt-4 rounded-xl border border-dashed border-amber-300 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/20 p-6 text-center space-y-3">
+                <p className="text-sm text-slate-700 dark:text-slate-300">Chưa có bản phân tích AI cho quy chế này.</p>
+                <button
+                  type="button"
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-bold border border-[#f6dc8a] bg-[#fef7e0] text-[#9a6b00] hover:bg-[#fdeeb9] transition-colors disabled:opacity-50"
+                  disabled={directBusy || busy}
+                  onClick={() => evaluateDirect(active, key)}
+                >
+                  <Sparkles size={15} /> {directBusy ? 'AI đang đọc hồ sơ…' : 'Chạy AI đọc & đánh giá ngay'}
+                </button>
+              </div>
+            )
+          )}
+
+          {detailTab === 'structured' && (!active ? <p className="vault-meta mt-3">Tiêu chí và kết quả sẽ hiện ở đây khi có quy chế để xem.</p> :
+            showInitialLoad ? <Load state={activeState}>{null}</Load> :
+            <div className={isFetchingNew ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+              {!(displayRun || displayVersion) ? <p role="status" className="vault-meta mt-3">Đang tải chi tiết…</p> : <>
+              {displayRun && <div className="assessment-run-header mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AssessmentBadge run={displayRun} />
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {metCriteriaCount}/{criteria.length} tiêu chí đạt
+                    </span>
+                  </div>
+                  {displayRun.conclusion === 'NOT_APPLICABLE' && (
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                      {notApplicableHint(displayVersion || version)}
+                    </p>
+                  )}
+                  <p className="vault-meta">Ngày xét <DateText value={displayRun.evaluation_date} />{displayRun.completed_at && ' · Chạy lúc ' + new Date(displayRun.completed_at).toLocaleString('vi-VN')}</p>
+                  {(String(displayRun.evaluation_date).slice(0, 10) !== date || displayRun.stale || previousRun?.key === key) && <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                    {displayRun.stale ? 'Hồ sơ đã thay đổi. Hãy bấm "Đối chiếu ngay" để cập nhật kết quả.' : 'Đang hiển thị kết quả lần trước.'}
+                  </p>}
+                </div>
+                {displayRun.conclusion !== 'NOT_APPLICABLE' && hasEvidenceFiles && (
+                  <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold bg-[#eaf1fb] text-[#154696] border border-[#93b4e8] hover:bg-[#d4e2f7] dark:bg-blue-950/60 dark:border-blue-700 dark:text-blue-200 transition-colors disabled:opacity-50 shrink-0" disabled={downloading !== null}
+                    onClick={() => download('/ai/export-dossier-zip', 'minh-chung.zip', { runId: displayRun.id })}><FileArchive size={16} /> Tải minh chứng (ZIP)</button>
+                )}
               </div>}
-              <h3 className="mt-4 font-semibold">{displayRun ? 'Kết quả từng tiêu chí' : 'Tiêu chí cần đạt'} ({displayRun ? criteria.filter(({ row }) => row.conclusion === 'MET').length + '/' : ''}{criteria.length}{displayRun ? ' đạt' : ''})</h3>
-              {!criteria.length && <p className="vault-meta mt-2">Phiên bản này chưa có tiêu chí.</p>}
-              <ul className="assessment-criteria">
-                {criteria.map(({ criterion, row }, index) => {
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold text-slate-900 dark:text-slate-100">
+                  {displayRun ? 'Kết quả từng tiêu chí' : 'Tiêu chí cần đạt'} ({displayRun ? `${metCriteriaCount}/${criteria.length} đạt` : criteria.length})
+                </h3>
+                {displayRun && unmetCriteriaCount > 0 && metCriteriaCount > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setCriteriaFilter('all')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${criteriaFilter === 'all' ? 'bg-[#154696] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'}`}
+                    >
+                      Tất cả ({criteria.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCriteriaFilter('unmet')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${criteriaFilter === 'unmet' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300'}`}
+                    >
+                      Cần bổ sung ({unmetCriteriaCount})
+                    </button>
+                  </div>
+                )}
+              </div>
+              {!visibleCriteria.length && <p className="vault-meta mt-2">{criteria.length ? 'Không có tiêu chí chưa đạt.' : 'Phiên bản này chưa có tiêu chí.'}</p>}
+              <ul className="assessment-criteria mt-2.5 space-y-2.5">
+                {visibleCriteria.map(({ criterion, row }, index) => {
                   const missing = row && ['NOT_MET', 'INSUFFICIENT_DATA'].includes(row.conclusion);
                   const needsLess = row && ['lte', 'eq'].includes(row.missing_details?.comparator)
                     && row.target_value != null && Number(row.actual_value) > Number(row.target_value);
@@ -749,15 +949,28 @@ export function Discovery() {
                   const canAdd = missing && !criterion?.is_exclusion && !needsLess;
                   const type = criterion?.rule?.filters?.find(filter => filter.field === 'achievement_type_id' && filter.operator === 'eq');
                   const addParams = new URLSearchParams({ add: '1', criterion: criterion?.title || '', ...(type ? { type: type.value } : {}) });
-                  return <li key={row?.id || criterion?.id || index}>
+                  const borderAccent = manualReview
+                    ? 'border-l-amber-500'
+                    : row?.conclusion === 'MET'
+                    ? 'border-l-emerald-500'
+                    : row?.conclusion === 'NOT_MET'
+                    ? 'border-l-rose-500'
+                    : row?.conclusion === 'INSUFFICIENT_DATA'
+                    ? 'border-l-amber-500'
+                    : 'border-l-slate-300 dark:border-l-slate-700';
+                  return <li key={row?.id || criterion?.id || index} className={`!pl-4 !pr-4 !py-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 !border-l-4 ${borderAccent}`}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <strong>{criterion?.title || 'Tiêu chí'}</strong>
-                      {manualReview ? <span className="vault-status assessment-warning">Cần hội đồng rà soát</span> : row && <AssessmentBadge run={row} />}
+                      <strong className="text-sm text-slate-900 dark:text-slate-100 leading-snug">{criterion?.title || 'Tiêu chí'}</strong>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {row?.actual_value != null && (
+                          <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                            {row.actual_value}{row.target_value != null ? `/${row.target_value}` : ''} {row.measure_unit}
+                          </span>
+                        )}
+                        {manualReview ? <span className="vault-status assessment-warning">Cần hội đồng rà soát</span> : row && <AssessmentBadge run={row} />}
+                      </div>
                     </div>
-                    <div className="vault-meta mt-1"><RegulationRuleDescription rule={criterion?.rule || criterion?.rule_json} catalog={catalog.data?.achievementTypes} coverageStatus={criterion?.coverage_status} /></div>
-                    {row?.actual_value != null && <p className="vault-meta">Hồ sơ ghi nhận: {row.actual_value} {row.measure_unit}</p>}
-                    {criterion?.source_reference && <p className="vault-meta">Căn cứ: {criterion.source_reference}</p>}
-                    {row && row.conclusion !== 'MET' && missingText(row.missing_details) && <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">{missingText(row.missing_details)}</p>}
+                    {row && row.conclusion !== 'MET' && missingText(row.missing_details) && <p className="mt-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">{missingText(row.missing_details)}</p>}
                     {!!row?.evidence_files?.length && (() => {
                       const files = row.evidence_files;
                       const isExpanded = Boolean(expandedEvidence[row.id]);
@@ -787,6 +1000,17 @@ export function Discovery() {
                         )}
                       </div>;
                     })()}
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      {criterion?.source_reference ? <span>Căn cứ: {criterion.source_reference}</span> : <span />}
+                      <details className="w-full">
+                        <summary className="cursor-pointer select-none text-xs font-medium text-slate-500 hover:text-[#154696] dark:text-slate-400 dark:hover:text-blue-300">
+                          Xem điều kiện chi tiết
+                        </summary>
+                        <div className="vault-meta mt-1.5 rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2.5 border border-slate-200/70 dark:border-slate-800">
+                          <RegulationRuleDescription rule={criterion?.rule || criterion?.rule_json} catalog={catalog.data?.achievementTypes} coverageStatus={criterion?.coverage_status} />
+                        </div>
+                      </details>
+                    </div>
                     {missing && !manualReview && <div className="mt-2.5 flex flex-wrap gap-2">
                       {canAdd && <Link className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold bg-[#eaf1fb] text-[#154696] border border-[#bfd4f5] hover:bg-[#d4e2f7] dark:bg-blue-950/60 dark:border-blue-700 dark:text-blue-200 transition-colors" to={'/achievements?' + addParams}><Plus size={14} /> Bổ sung thành tích</Link>}
                       {(row.conclusion === 'INSUFFICIENT_DATA' || needsLess || criterion?.is_exclusion) && <Link className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-200 transition-colors" to="/achievements">Kiểm tra dữ liệu đã nhập</Link>}
@@ -805,7 +1029,7 @@ export function Discovery() {
                 })}
               </ul>
               </>}
-            </div>}
+            </div>)}
         </section>
       </div>
       <Modal open={historyPage > 0} title="Lịch sử đối chiếu" subtitle={active?.name} onClose={() => setHistoryPage(0)}>

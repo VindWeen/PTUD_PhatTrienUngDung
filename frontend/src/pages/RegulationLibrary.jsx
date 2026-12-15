@@ -6,6 +6,7 @@ import { useBackgroundJobs } from '../context/BackgroundJobsContext';
 import { deduplicateAssessmentContexts } from './assessmentSelection';
 import RegulationRuleDescription from './RegulationRuleDescription';
 import VaultTabs from '../components/common/VaultTabs';
+import NumberedPagination from '../components/common/NumberedPagination';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { request } from '../services/request';
 import { useAuth } from '../context/AuthContext';
@@ -654,6 +655,8 @@ export default function RegulationLibrary() {
   const [unitSearch, setUnitSearch] = useState('');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [listPage, setListPage] = useState(1);
+  const listPageSize = 10;
   const [viewMode, setViewMode] = useState('table');
   
   // Selected inspection document
@@ -817,6 +820,25 @@ export default function RegulationLibrary() {
   };
 
   useEffect(() => {
+    setListPage(1);
+  }, [tab, search, categoryFilter, unitFilter]);
+
+  const filteredApplicable = activeContexts.filter(matches).filter(matchesCategory);
+  const filteredManageable = manageable.filter(matches).filter(matchesCategory);
+  const filteredDiscoverable = discoverableDocs.filter(matches).filter(matchesCategory);
+  const currentListCount = tab === 'applicable'
+    ? filteredApplicable.length
+    : ['public', 'internal'].includes(tab)
+    ? filteredDiscoverable.length
+    : filteredManageable.length;
+  const totalListPages = Math.max(1, Math.ceil(currentListCount / listPageSize));
+  const safeListPage = Math.min(listPage, totalListPages);
+  const pageStart = (safeListPage - 1) * listPageSize;
+  const pagedApplicable = filteredApplicable.slice(pageStart, pageStart + listPageSize);
+  const pagedManageable = filteredManageable.slice(pageStart, pageStart + listPageSize);
+  const pagedDiscoverable = filteredDiscoverable.slice(pageStart, pageStart + listPageSize);
+
+  useEffect(() => {
     if (regulationSyncTick > 0) reload();
   }, [regulationSyncTick]);
 
@@ -957,7 +979,7 @@ export default function RegulationLibrary() {
             </div>}
           </div>}
           {!loading && <div className="vault-summary mb-4" role="status">
-            <span>{(tab === 'applicable' ? activeContexts : manageable).filter(matches).filter(matchesCategory).length} kết quả</span>
+            <span>{currentListCount} kết quả</span>
             {(search || categoryFilter !== 'all' || (tab === 'unit' && unitFilter)) && <button type="button" className={secondary}
               onClick={() => { setSearch(''); setCategoryFilter('all'); setUnitFilter(''); setUnitSearch(''); }}>Xóa bộ lọc</button>}
           </div>}
@@ -971,7 +993,7 @@ export default function RegulationLibrary() {
             <>
               {/* TAB 1: ĐANG ÁP DỤNG */}
               {tab === 'applicable' && (
-                !activeContexts.filter(matches).filter(matchesCategory).length ? (
+                !filteredApplicable.length ? (
                   <p className="p-8 text-center text-xs text-slate-500">
                     Chưa có quy chế nào phù hợp với bộ lọc. Bạn có thể mở tab Trường, Khoa hoặc Cá nhân để chọn quy chế.
                   </p>
@@ -991,7 +1013,7 @@ export default function RegulationLibrary() {
                         </tr>
                       </thead>
                       <tbody>
-                        {activeContexts.filter(matches).filter(matchesCategory).map((c, i) => {
+                        {pagedApplicable.map((c, i) => {
                           const criterionCount = docs.find(doc => String(doc.id) === String(c.regulation_id))?.versions?.find(version => String(version.id) === String(c.regulation_version_id))?.criterion_count;
                           const expired = c.effective_to && date(c.effective_to) < new Date().toISOString().slice(0, 10);
                           return (
@@ -1047,7 +1069,7 @@ export default function RegulationLibrary() {
                   </div>
                 ) : (
                   <div className="regulation-card-grid">
-                    {activeContexts.filter(matches).filter(matchesCategory).map((c, i) => {
+                    {pagedApplicable.map((c, i) => {
                       const criterionCount = docs.find(doc => String(doc.id) === String(c.regulation_id))?.versions?.find(version => String(version.id) === String(c.regulation_version_id))?.criterion_count;
                       const expired = c.effective_to && date(c.effective_to) < new Date().toISOString().slice(0, 10);
                       return (
@@ -1136,7 +1158,7 @@ export default function RegulationLibrary() {
 
               {/* TAB 2: TÔI QUẢN LÝ */}
               {['school','unit','personal','archived'].includes(tab) && (
-                !manageable.filter(matches).filter(matchesCategory).length ? (
+                !filteredManageable.length ? (
                   <p className="p-8 text-center text-xs text-slate-500">Không tìm thấy quy chế phù hợp trong danh mục quản lý của bạn. Hãy chọn danh mục khác hoặc nhấn “Tạo quy chế”.</p>
                 ) : viewMode === 'table' ? (
                   <div className="vault-table-wrap mt-2">
@@ -1153,7 +1175,7 @@ export default function RegulationLibrary() {
                         </tr>
                       </thead>
                       <tbody>
-                        {manageable.filter(matches).filter(matchesCategory).map(d => {
+                        {pagedManageable.map(d => {
                           const latestVer = d.versions?.[0];
                           return (
                             <tr key={d.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
@@ -1203,7 +1225,7 @@ export default function RegulationLibrary() {
                   </div>
                 ) : (
                   <div className="regulation-card-grid">
-                    {manageable.filter(matches).filter(matchesCategory).map(d => {
+                    {pagedManageable.map(d => {
                       const latestVer = d.versions?.[0];
                       return (
                         <article
@@ -1238,11 +1260,11 @@ export default function RegulationLibrary() {
 
               {/* TAB 3: CỘNG ĐỒNG */}
               {['public', 'internal'].includes(tab) && (
-                !discoverableDocs.filter(matches).filter(matchesCategory).length ? (
+                !filteredDiscoverable.length ? (
                   <p className="p-8 text-center text-xs text-slate-500">Không tìm thấy quy chế phù hợp.</p>
                 ) : (
                   <div className="regulation-card-grid">
-                    {discoverableDocs.filter(matches).filter(matchesCategory).map(d => (
+                    {pagedDiscoverable.map(d => (
                       <article key={d.id} className="vault-regulation-card">
                         <span className="vault-regulation-code">{d.code}</span>
                         <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">{d.name}</h3>
@@ -1277,6 +1299,14 @@ export default function RegulationLibrary() {
                     ))}
                   </div>
                 )
+              )}
+
+              {totalListPages > 1 && (
+                <NumberedPagination
+                  page={safeListPage}
+                  totalPages={totalListPages}
+                  onPageChange={setListPage}
+                />
               )}
 
               {tab === 'personal' && shares.length > 0 && [

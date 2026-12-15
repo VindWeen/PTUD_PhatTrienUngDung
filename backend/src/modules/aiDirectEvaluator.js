@@ -93,15 +93,25 @@ export async function evaluateDirectWithAI({
     'Quy tắc bắt buộc:',
     '- Chỉ dựa trên dữ kiện có trong danh sách thành tích và văn bản quy chế, không bịa đặt thành tích hoặc điều khoản.',
     '- Nếu thiếu thông tin để kết luận chắc chắn một tiêu chí, đánh dấu INSUFFICIENT_DATA.',
+    '- Viết giải thích bằng tiếng Việt tự nhiên, KHÔNG nhắc tên trường kỹ thuật hay mã tiếng Anh như person_type, LECTURER, STUDENT, STAFF, MET, NOT_MET trong nội dung văn bản.',
     '- Chỉ trả về DUY NHẤT một đối tượng JSON hợp lệ (không markdown, không giải thích ngoài JSON) theo cấu trúc:',
     '{"conclusion":"MET|NOT_MET|INSUFFICIENT_DATA|NOT_APPLICABLE","confidence":"HIGH|MEDIUM|LOW","summary":"Tóm tắt 1-3 câu tiếng Việt","matched_achievements":[{"achievement_id":1,"title":"Tên thành tích","reason":"Đóng góp cho tiêu chí nào"}],"criteria_assessment":[{"criterion_title":"Tên tiêu chí/điều khoản","status":"MET|NOT_MET|INSUFFICIENT_DATA","evidence_from_achievements":"Thành tích nào đáp ứng","regulation_quote":"Trích ngắn điều khoản","gap":"Phần còn thiếu nếu chưa đạt"}],"missing_or_next_steps":["Gợi ý bổ sung cụ thể"]}',
   ].join('\n');
 
+  const safeProfile = profile || {};
+  const rawPersonType = safeProfile.person_type || safeProfile.personType || 'OTHER';
+  const personTypeLabels = {
+    STUDENT: 'Sinh viên',
+    LECTURER: 'Giảng viên',
+    STAFF: 'Cán bộ / Nhân viên',
+    OTHER: 'Khác',
+  };
+
   const userPayload = {
     evaluation_date: evaluationDate || new Date().toISOString().slice(0, 10),
     applicant_profile: {
-      full_name: profile.full_name || profile.fullName || null,
-      person_type: profile.person_type || profile.personType || 'OTHER',
+      full_name: safeProfile.full_name || safeProfile.fullName || null,
+      role: personTypeLabels[rawPersonType] || 'Khác',
     },
     regulation: {
       name: regulation.name || null,
