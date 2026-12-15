@@ -5,11 +5,21 @@ import { useTour } from './TourContext';
 export default function TourMenuButton() {
   const tour = useTour();
   const [open, setOpen] = useState(false);
+  const [mobileTop, setMobileTop] = useState(null);
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
+    const updatePosition = () => {
+      if (window.matchMedia('(max-width: 640px)').matches && triggerRef.current) {
+        const rect = triggerRef.current.getBoundingClientRect();
+        setMobileTop(Math.round(rect.bottom + 8));
+      } else {
+        setMobileTop(null);
+      }
+    };
+    updatePosition();
     const onPointerDown = event => {
       if (!containerRef.current?.contains(event.target)) {
         setOpen(false);
@@ -22,9 +32,13 @@ export default function TourMenuButton() {
         triggerRef.current?.focus();
       }
     };
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
@@ -58,7 +72,8 @@ export default function TourMenuButton() {
         <div
           role="menu"
           aria-label="Tùy chọn hướng dẫn"
-          className="absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-2 text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          style={mobileTop !== null ? { top: `${mobileTop}px` } : undefined}
+          className="fixed left-3 right-3 mx-auto max-w-sm z-50 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mx-0 sm:mt-2 sm:w-72 sm:max-w-none rounded-2xl border border-slate-200 bg-white p-2 text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
             <p className="text-xs font-extrabold uppercase tracking-wider text-[#154696] dark:text-blue-300">
