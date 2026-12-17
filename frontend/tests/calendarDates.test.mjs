@@ -28,3 +28,15 @@ test('day comparison includes the year and startOfDay does not mutate its argume
   assert.equal(sameDay(start, source), true);
   assert.equal(sameDay(source, new Date(2027, 10, 15)), false);
 });
+test('date-only goal deadlines match only their exact local calendar date without timezone bleed', () => {
+  const deadline = {
+    id: 'goal-7',
+    kind: 'GOAL_DEADLINE',
+    dueDate: '2026-12-25',
+    startsAt: '2026-12-25T00:00:00.000Z',
+    endsAt: '2026-12-25T23:59:59.000Z',
+  };
+  assert.equal(intersectsDay(deadline, new Date(2026, 11, 24)), false);
+  assert.equal(intersectsDay(deadline, new Date(2026, 11, 25)), true);
+  assert.equal(intersectsDay(deadline, new Date(2026, 11, 26)), false);
+});

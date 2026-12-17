@@ -238,12 +238,33 @@ router.get('/me/join-requests',route(async(req,res)=>{
 router.get('/organizations/:id/join-requests',route(async(req,res)=>{
   const org=ident(req.params.id);
   await authorizeOrg(req.user.userId,org,'MEMBERS_MANAGE');
-  ok(res,(await query(`SELECT r.*,u.email FROM app.membership_join_requests r
-    JOIN app.users u ON u.id=r.user_id WHERE r.organization_id=$1 ORDER BY r.id DESC`,[org])).rows);
+  ok(res,(await query(`SELECT r.*,u.email,p.full_name FROM app.membership_join_requests r
+    JOIN app.users u ON u.id=r.user_id
+    LEFT JOIN app.person_profiles p ON p.user_id=r.user_id
+    WHERE r.organization_id=$1 ORDER BY r.id DESC`,[org])).rows);
 }));
 async function hasCurrentMembership(db,org,user) {
   return (await db(`SELECT id FROM app.memberships WHERE organization_id=$1 AND user_id=$2
     AND valid_from<=SYSUTCDATETIME() AND (valid_to IS NULL OR valid_to>SYSUTCDATETIME())`,[org,user])).rows.length>0;
+}
+async function managesOrganization(db,org,user) {
+  if(await hasGlobalRole(user,'SYSTEM_ADMIN',db)) return true;
+  return (await db(`
+    WITH ancestors AS (
+      SELECT id, parent_id, 0 AS depth FROM app.organizations WHERE id=$1 AND status='ACTIVE'
+      UNION ALL
+      SELECT o.id, o.parent_id, a.depth + 1 FROM app.organizations o JOIN ancestors a ON a.parent_id=o.id WHERE o.status='ACTIVE'
+    )
+    SELECT TOP(1) g.id
+    FROM ancestors a
+    JOIN app.org_access_grants g ON g.organization_id=a.id
+    WHERE g.user_id=$2
+      AND g.permission_code IN ('ACCESS_MANAGE','MEMBERS_MANAGE','STRUCTURE_MANAGE')
+      AND g.valid_from<=SYSUTCDATETIME()
+      AND (g.valid_to IS NULL OR g.valid_to>SYSUTCDATETIME())
+      AND (a.depth=0 OR g.include_descendants=1)
+    OPTION(MAXRECURSION 32767)
+  `,[org,user])).rows.length>0;
 }
 router.post('/organizations/:id/join-requests',route(async(req,res)=>{
   const org=ident(req.params.id),user=req.user.userId;
@@ -251,6 +272,7 @@ router.post('/organizations/:id/join-requests',route(async(req,res)=>{
   const { request, orgName, requesterName, managerIds }=await withTransaction(async({query:db})=>{
     const o=await activeOrg(db,org,true);
     if(await hasCurrentMembership(db,org,user)) throw new ConflictError('Bạn đã là thành viên');
+    if(await managesOrganization(db,org,user)) throw new ConflictError('Bạn đang quản lý tổ chức này hoặc đơn vị cấp trên của tổ chức này.');
     if((await db("SELECT id FROM app.membership_join_requests WHERE organization_id=$1 AND user_id=$2 AND status='PENDING'",[org,user])).rows.length)
       throw new ConflictError('Bạn đã có yêu cầu đang chờ');
     const created=await one(db,`INSERT INTO app.membership_join_requests(organization_id,user_id,reason)

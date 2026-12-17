@@ -88,9 +88,25 @@ test('V2 HTTP: personal vault, files, private/public CV, organization consent, c
       await call(`/organizations/${org.id}/members/${after[0].id}`,{method:'DELETE'});assert.equal((await call(`/organizations/${org.id}/members`)).length,0);
       assert.equal((await call('/achievements')).total,1);
     });
-    await t.test('calendar CRUD, real report totals and no approval routes',async()=>{
+    await t.test('calendar CRUD, goal deadlines on calendar, real report totals and no approval routes',async()=>{
       event=await call('/me/calendar/events',{method:'POST',data:{title:'Làm mục tiêu',startsAt:'2026-11-16T08:00:00+07:00',endsAt:'2026-11-16T09:00:00+07:00',remindAt:'2026-11-16T07:30:00+07:00'},expected:201});
       assert.equal(event.startsAt,'2026-11-16T01:00:00.000Z');assert.equal(event.endsAt,'2026-11-16T02:00:00.000Z');assert.equal(event.remindAt,'2026-11-16T00:30:00.000Z');
+      const timedGoal=await call('/kpi/goals',{method:'POST',data:{title:'Xuất bản bài báo Q1',target_value:1,measure_unit:'bài báo',due_date:'2026-11-25'},expected:201});
+      const undatedGoal=await call('/kpi/goals',{method:'POST',data:{title:'Mục tiêu không hạn',target_value:2,measure_unit:'giờ'},expected:201});
+      const calWithGoal=await call('/me/calendar/events');
+      const goalItem=calWithGoal.find(e=>e.kind==='GOAL_DEADLINE'&&Number(e.goalId)===Number(timedGoal.id));
+      assert.ok(goalItem,'goal with due_date should appear on calendar');
+      assert.equal(goalItem.dueDate,'2026-11-25');
+      assert.equal(goalItem.status,'SCHEDULED');
+      assert.equal(calWithGoal.some(e=>Number(e.goalId)===Number(undatedGoal.id)),false,'goal without due_date should not appear on calendar');
+      await call(`/kpi/goals/${timedGoal.id}`,{method:'PATCH',data:{due_date:'2026-11-28',status:'COMPLETED'}});
+      const updatedCal=await call('/me/calendar/events');
+      const updatedGoalItem=updatedCal.find(e=>e.kind==='GOAL_DEADLINE'&&Number(e.goalId)===Number(timedGoal.id));
+      assert.equal(updatedGoalItem.dueDate,'2026-11-28');
+      assert.equal(updatedGoalItem.status,'COMPLETED');
+      await call(`/kpi/goals/${timedGoal.id}`,{method:'DELETE'});
+      await call(`/kpi/goals/${undatedGoal.id}`,{method:'DELETE'});
+      assert.equal((await call('/me/calendar/events')).some(e=>Number(e.goalId)===Number(timedGoal.id)),false);
       event=await call(`/me/calendar/events/${event.id}`,{method:'PATCH',data:{status:'COMPLETED',startsAt:'2026-11-16T10:00:00+07:00',endsAt:'2026-11-16T11:00:00+07:00'}});assert.equal(event.status,'COMPLETED');assert.equal(event.startsAt,'2026-11-16T03:00:00.000Z');assert.equal(event.endsAt,'2026-11-16T04:00:00.000Z');assert.equal(event.remindAt,'2026-11-16T00:30:00.000Z');
       await call(`/me/calendar/events/${event.id}`,{method:'DELETE'});
       assert.equal((await call('/reports')).summary.achievementCount,1);

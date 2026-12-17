@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, X, Bell, Clock, MapPin, CheckCircle2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, X, Clock, Target, ArrowUpRight } from 'lucide-react';
 import { request } from '../../services/request';
 import { peekApi } from '../../services/vaultApi';
 import './dashboard-calendar.css';
@@ -8,6 +9,27 @@ import { startOfDay, sameDay, localInput, intersectsDay } from './calendarDates'
 const labels = { SCHEDULED: 'Đã lên lịch', COMPLETED: 'Hoàn thành', CANCELLED: 'Đã hủy' };
 const weekdays = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
 const dayLabel = date => new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+const isGoalDeadline = item => item?.kind === 'GOAL_DEADLINE';
+const dotClass = item => {
+  if (!isGoalDeadline(item)) return item.status.toLowerCase();
+  if (item.status === 'COMPLETED') return 'completed';
+  if (item.status === 'CANCELLED') return 'cancelled';
+  return 'goal';
+};
+const itemStatusLabel = item => {
+  if (!isGoalDeadline(item)) return labels[item.status] || item.status;
+  if (item.status === 'COMPLETED') return 'Hoàn thành';
+  if (item.status === 'CANCELLED') return 'Đã hủy';
+  if (item.goalStatus === 'IN_PROGRESS') return 'Đang thực hiện';
+  return 'Hạn mục tiêu';
+};
+const goalProgressText = item => `${item.currentValue ?? 0}/${item.targetValue} ${item.measureUnit} (${Math.round(item.completionPercent || 0)}%)`;
+const countSummary = list => {
+  const goalCount = list.filter(isGoalDeadline).length;
+  if (goalCount === list.length) return `${list.length} hạn mục tiêu`;
+  if (goalCount === 0) return `${list.length} sự kiện`;
+  return `${list.length} mục`;
+};
 
 const blankForm = date => {
   const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9);
@@ -60,7 +82,17 @@ export default function DashboardCalendar() {
     if (selected && node && !node.open) node.showModal();
   }, [selected]);
 
-  const dayEvents = useCallback(date => (events || []).filter(event => intersectsDay(event, date)).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)), [events]);
+  const dayEvents = useCallback(
+    date => (events || [])
+      .filter(event => intersectsDay(event, date))
+      .sort((a, b) => {
+        const aGoal = isGoalDeadline(a) ? 0 : 1;
+        const bGoal = isGoalDeadline(b) ? 0 : 1;
+        if (aGoal !== bGoal) return aGoal - bGoal;
+        return new Date(a.startsAt) - new Date(b.startsAt);
+      }),
+    [events]
+  );
 
   const openDayModal = (date, button, startWithNew = false) => {
     trigger.current = button || document.activeElement;
@@ -72,11 +104,12 @@ export default function DashboardCalendar() {
     setActiveDate(targetDate);
     setSelected(targetDate); 
     const existing = dayEvents(targetDate);
+    const firstEditable = existing.find(item => !isGoalDeadline(item));
     if (startWithNew) {
       setForm(blankForm(targetDate));
-    } else if (existing.length) {
-      setEditingId(existing[0].id);
-      setForm(editForm(existing[0]));
+    } else if (firstEditable) {
+      setEditingId(firstEditable.id);
+      setForm(editForm(firstEditable));
     } else {
       setForm(null);
     }
@@ -142,7 +175,7 @@ export default function DashboardCalendar() {
       {/* Header Lịch */}
       <div className="dash-section-head">
         <div>
-          <h2 id="calendar-title">Lịch xét duyệt & Sự kiện</h2>
+          <h2 id="calendar-title">Lịch sự kiện &amp; Hạn mục tiêu</h2>
           <p>Tháng {month.getMonth() + 1}, {month.getFullYear()}</p>
         </div>
         <div className="cal-header-actions">
@@ -219,37 +252,46 @@ export default function DashboardCalendar() {
                 <button 
                   type="button" 
                   className={`cal-day ${isToday ? 'is-today' : ''} ${isActive ? 'is-active' : ''}`}
-                  aria-label={`${dayLabel(date)}, ${list.length} sự kiện. Nhấn để quản lý sự kiện.`} 
+                  aria-label={`${dayLabel(date)}, ${countSummary(list)}. Nhấn để xem chi tiết.`} 
                   onClick={e => openDayModal(date, e.currentTarget, list.length === 0)}
                 >
                   <span className="cal-day-number">{i + 1}</span>
                   {list.length > 0 && (
                     <span className="cal-dots" aria-hidden="true">
                       {list.slice(0, 3).map(item => (
-                        <i key={item.id} className={`cal-dot ${item.status.toLowerCase()}`} />
+                        <i key={item.id} className={`cal-dot ${dotClass(item)}`} />
                       ))}
                       {list.length > 3 && <span className="cal-more-dot">+{list.length - 3}</span>}
                     </span>
                   )}
                 </button>
 
-                {/* Popover / Tooltip nổi khi hover ngày có sự kiện */}
+                {/* Popover / Tooltip nổi khi hover ngày có sự kiện hoặc hạn mục tiêu */}
                 {list.length > 0 && (
                   <div className="cal-hover-popover" role="tooltip">
                     <div className="cal-popover-header">
                       <strong>Ngày {i + 1} tháng {month.getMonth() + 1}</strong>
-                      <span className="cal-popover-count">{list.length} sự kiện</span>
+                      <span className="cal-popover-count">{countSummary(list)}</span>
                     </div>
                     <div className="cal-popover-list">
                       {list.slice(0, 3).map(ev => (
                         <div key={ev.id} className="cal-popover-item">
                           <div className="cal-popover-item-title">
-                            <i className={`cal-dot ${ev.status.toLowerCase()}`} />
+                            <i className={`cal-dot ${dotClass(ev)}`} />
                             <span className="truncate">{ev.title}</span>
                           </div>
                           <div className="cal-popover-item-time">
-                            <Clock size={11} className="shrink-0" />
-                            <span>{eventRange(ev)}</span>
+                            {isGoalDeadline(ev) ? (
+                              <>
+                                <Target size={11} className="shrink-0" />
+                                <span>Hạn mục tiêu · {goalProgressText(ev)}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Clock size={11} className="shrink-0" />
+                                <span>{eventRange(ev)}</span>
+                              </>
+                            )}
                           </div>
                           {ev.description && (
                             <p className="cal-popover-item-desc truncate">{ev.description}</p>
@@ -257,11 +299,13 @@ export default function DashboardCalendar() {
                         </div>
                       ))}
                       {list.length > 3 && (
-                        <p className="cal-popover-more">Và {list.length - 3} sự kiện khác...</p>
+                        <p className="cal-popover-more">Và {list.length - 3} mục khác...</p>
                       )}
                     </div>
                     <div className="cal-popover-hint">
-                      Nhấp để xem chi tiết / sửa sự kiện →
+                      {list.some(ev => !isGoalDeadline(ev))
+                        ? 'Nhấp để xem chi tiết / sửa sự kiện →'
+                        : 'Nhấp để xem hạn mục tiêu / thêm sự kiện →'}
                     </div>
                   </div>
                 )}
@@ -272,6 +316,7 @@ export default function DashboardCalendar() {
 
         {/* Legend nhỏ gọn */}
         <div className="cal-legend" aria-label="Chú thích trạng thái">
+          <span><i className="cal-dot goal" /> Hạn mục tiêu</span>
           <span><i className="cal-dot scheduled" /> Đã lên lịch</span>
           <span><i className="cal-dot completed" /> Hoàn thành</span>
           <span><i className="cal-dot cancelled" /> Đã hủy</span>
@@ -291,7 +336,7 @@ export default function DashboardCalendar() {
           <>
             <div className="cal-dialog-header">
               <div>
-                <h2 id="cal-dialog-title">Sự kiện & Xét duyệt</h2>
+                <h2 id="cal-dialog-title">Sự kiện &amp; Hạn mục tiêu</h2>
                 <p>{dayLabel(selected)}</p>
               </div>
               <button 
@@ -308,7 +353,7 @@ export default function DashboardCalendar() {
             <div className="cal-dialog-body">
               <div className="cal-dialog-list">
                 <div className="cal-list-head">
-                  <h3>Danh sách sự kiện ({selectedEvents.length})</h3>
+                  <h3>Danh sách trong ngày ({selectedEvents.length})</h3>
                   {(!form || editingId) && (
                     <button type="button" className="cal-btn-add" onClick={beginCreate} disabled={busy}>
                       <Plus size={16} aria-hidden="true" /> Thêm sự kiện
@@ -336,37 +381,63 @@ export default function DashboardCalendar() {
                     )}
                   </div>
                 ) : (
-                  selectedEvents.map(item => (
-                    <article className="cal-event-row" key={item.id}>
-                      <span className={`cal-dot ${item.status.toLowerCase()}`} aria-hidden="true" />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-bold text-slate-800 text-sm truncate">{item.title}</h4>
-                          <span className={`cal-status-chip ${item.status.toLowerCase()}`}>
-                            {labels[item.status] || item.status}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-                          <Clock size={12} className="shrink-0 text-slate-400" />
-                          <span>{eventRange(item)}</span>
-                        </p>
-                        {item.description && (
-                          <p className="cal-event-description mt-1 text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">
-                            {item.description}
+                  selectedEvents.map(item => {
+                    const isGoal = isGoalDeadline(item);
+                    const tone = dotClass(item);
+                    return (
+                      <article className={`cal-event-row ${isGoal ? 'is-goal' : ''}`} key={item.id}>
+                        <span className={`cal-dot ${tone}`} aria-hidden="true" />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h4 className="font-bold text-slate-800 text-sm truncate">{item.title}</h4>
+                            {isGoal && (
+                              <span className="cal-status-chip goal">Hạn mục tiêu</span>
+                            )}
+                            {(!isGoal || item.status !== 'SCHEDULED' || item.goalStatus === 'IN_PROGRESS') && (
+                              <span className={`cal-status-chip ${tone}`}>
+                                {itemStatusLabel(item)}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
+                            {isGoal ? (
+                              <>
+                                <Target size={12} className="shrink-0 text-violet-500" />
+                                <span>Tiến độ: {goalProgressText(item)}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Clock size={12} className="shrink-0 text-slate-400" />
+                                <span>{eventRange(item)}</span>
+                              </>
+                            )}
                           </p>
-                        )}
-                      </div>
-                      <div className="cal-event-actions">
-                        {confirmDeleteId === item.id ? <>
-                          <button type="button" onClick={() => setConfirmDeleteId(null)} disabled={busy} className="cal-act-edit">Giữ</button>
-                          <button type="button" onClick={() => remove(item)} disabled={busy} className="cal-act-del">Xác nhận xóa</button>
-                        </> : <>
-                          <button type="button" onClick={() => beginEdit(item)} disabled={busy} className="cal-act-edit">Sửa</button>
-                          <button type="button" onClick={() => setConfirmDeleteId(item.id)} disabled={busy} className="cal-act-del">Xóa</button>
-                        </>}
-                      </div>
-                    </article>
-                  ))
+                          {item.description && (
+                            <p className="cal-event-description mt-1 text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">
+                              {item.description}
+                            </p>
+                          )}
+                        </div>
+                        <div className="cal-event-actions">
+                          {isGoal ? (
+                            <Link
+                              to={`/kpi?goal=${item.goalId}`}
+                              onClick={closeDialog}
+                              className="cal-act-goal"
+                            >
+                              Xem mục tiêu <ArrowUpRight size={13} aria-hidden="true" />
+                            </Link>
+                          ) : confirmDeleteId === item.id ? <>
+                            <button type="button" onClick={() => setConfirmDeleteId(null)} disabled={busy} className="cal-act-edit">Giữ</button>
+                            <button type="button" onClick={() => remove(item)} disabled={busy} className="cal-act-del">Xác nhận xóa</button>
+                          </> : <>
+                            <button type="button" onClick={() => beginEdit(item)} disabled={busy} className="cal-act-edit">Sửa</button>
+                            <button type="button" onClick={() => setConfirmDeleteId(item.id)} disabled={busy} className="cal-act-del">Xóa</button>
+                          </>}
+                        </div>
+                      </article>
+                    );
+                  })
                 )}
               </div>
 

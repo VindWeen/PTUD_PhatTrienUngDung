@@ -11,10 +11,71 @@ import { NotFoundError } from '../utils/errors.js';
 const router=Router();
 router.use(authenticate);
 const eventSchema=z.object({title:z.string().trim().min(1).max(300),description:z.string().max(20000).nullable().optional(),startsAt:z.string().datetime({offset:true}),endsAt:z.string().datetime({offset:true}),remindAt:z.string().datetime({offset:true}).nullable().optional(),goalId:z.number().int().positive().nullable().optional(),status:z.enum(['SCHEDULED','COMPLETED','CANCELLED']).default('SCHEDULED')}).strict().refine(d=>Date.parse(d.endsAt)>Date.parse(d.startsAt),'Thời gian kết thúc phải sau bắt đầu.').refine(d=>!d.remindAt||Date.parse(d.remindAt)<=Date.parse(d.startsAt),'Nhắc lịch phải trước thời gian bắt đầu.');
-const eventView=r=>({id:r.id,eventId:r.id,title:r.title,description:r.description||'',startsAt:new Date(r.starts_at).toISOString(),endsAt:new Date(r.ends_at).toISOString(),remindAt:r.remind_at?new Date(r.remind_at).toISOString():null,goalId:r.goal_id,status:r.status});
+const eventView=r=>({id:r.id,eventId:r.id,kind:'EVENT',readOnly:false,title:r.title,description:r.description||'',startsAt:new Date(r.starts_at).toISOString(),endsAt:new Date(r.ends_at).toISOString(),remindAt:r.remind_at?new Date(r.remind_at).toISOString():null,goalId:r.goal_id,status:r.status});
+const goalEventView=r=>{
+  const dueDate=String(r.due_date).slice(0,10);
+  const currentValue=Number(r.current_value??0);
+  const targetValue=Number(r.target_value??1);
+  const completionPercent=Math.min(100,Math.round((currentValue/targetValue)*10000)/100);
+  const isCompleted=r.status==='COMPLETED'||completionPercent>=100;
+  const status=r.status==='CANCELLED'?'CANCELLED':isCompleted?'COMPLETED':'SCHEDULED';
+  return {
+    id:`goal-${r.id}`,
+    eventId:null,
+    kind:'GOAL_DEADLINE',
+    readOnly:true,
+    dueDate,
+    title:r.title,
+    description:r.description||'',
+    startsAt:`${dueDate}T00:00:00.000Z`,
+    endsAt:`${dueDate}T23:59:59.000Z`,
+    remindAt:null,
+    goalId:r.id,
+    status,
+    goalStatus:r.status,
+    currentValue,
+    targetValue,
+    measureUnit:r.measure_unit||'',
+    completionPercent,
+  };
+};
 // datetime2 stores UTC without an offset; normalize offset-bearing input before SQL conversion.
 const utc=value=>value?new Date(value).toISOString():null;
-router.get(['/me/calendar/events','/me/calendar'],route(async(req,res)=>ok(res,(await query('SELECT * FROM app.calendar_events WHERE owner_user_id=$1 ORDER BY starts_at,id',[req.user.userId])).rows.map(eventView))));
+router.get(['/me/calendar/events','/me/calendar'],route(async(req,res)=>{
+  const events=(await query('SELECT * FROM app.calendar_events WHERE owner_user_id=$1 ORDER BY starts_at,id',[req.user.userId])).rows.map(eventView);
+  const goalDeadlines=(await query(`
+    SELECT
+      g.id,
+      g.title,
+      g.description,
+      g.due_date,
+      g.status,
+      g.target_value,
+      g.measure_unit,
+      CASE
+        WHEN g.progress_source = 'MANUAL' THEN COALESCE(p.current_value, 0)
+        ELSE COALESCE(a.total_value, 0)
+      END AS current_value
+    FROM app.kpi_goals g
+    OUTER APPLY (
+      SELECT TOP(1) kp.current_value
+      FROM app.kpi_progress kp
+      WHERE kp.goal_id = g.id
+      ORDER BY kp.recorded_at DESC, kp.id DESC
+    ) p
+    OUTER APPLY (
+      SELECT SUM(ka.contribution_value) AS total_value
+      FROM app.kpi_achievements ka
+      JOIN app.achievements ach ON ach.id = ka.achievement_id AND ach.deleted_at IS NULL
+      WHERE ka.goal_id = g.id
+    ) a
+    WHERE g.owner_user_id = $1
+      AND g.deleted_at IS NULL
+      AND g.due_date IS NOT NULL
+    ORDER BY g.due_date, g.id
+  `,[req.user.userId])).rows.map(goalEventView);
+  return ok(res,[...events,...goalDeadlines].sort((a,b)=>new Date(a.startsAt)-new Date(b.startsAt)));
+}));
 router.post(['/me/calendar/events','/me/calendar'],route(async(req,res)=>{
   const d=body(eventSchema,req);if(d.goalId)await one('SELECT id FROM app.kpi_goals WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL',[d.goalId,req.user.userId]);
   const key=await insertId(null,'calendar_events','owner_user_id,title,description,starts_at,ends_at,remind_at,goal_id,status','$1,$2,$3,$4,$5,$6,$7,$8',[req.user.userId,d.title,d.description||null,utc(d.startsAt),utc(d.endsAt),utc(d.remindAt),d.goalId||null,d.status]);
@@ -22,7 +83,7 @@ router.post(['/me/calendar/events','/me/calendar'],route(async(req,res)=>{
 }));
 router.patch('/me/calendar/events/:id',route(async(req,res)=>{
   const key=id(req.params.id),existing=eventView(await one('SELECT * FROM app.calendar_events WHERE id=$1 AND owner_user_id=$2',[key,req.user.userId]));
-  const {id:ignoredId,eventId:ignoredEventId,...fields}=existing;
+  const {id:ignoredId,eventId:ignoredEventId,kind:ignoredKind,readOnly:ignoredReadOnly,...fields}=existing;
   const d=eventSchema.parse({...fields,...req.body});
   if(d.goalId)await one('SELECT id FROM app.kpi_goals WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL',[d.goalId,req.user.userId]);
   await query('UPDATE app.calendar_events SET title=$3,description=$4,starts_at=$5,ends_at=$6,remind_at=$7,goal_id=$8,status=$9 WHERE id=$1 AND owner_user_id=$2',[key,req.user.userId,d.title,d.description||null,utc(d.startsAt),utc(d.endsAt),utc(d.remindAt),d.goalId||null,d.status]);return ok(res,eventView(await one('SELECT * FROM app.calendar_events WHERE id=$1',[key])));

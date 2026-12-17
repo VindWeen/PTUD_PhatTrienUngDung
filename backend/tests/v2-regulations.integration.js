@@ -155,6 +155,12 @@ test('SQL Server HTTP regulations: private source, scoped internal/share/public 
   await t.test('applicants track join requests and the manager can approve membership',async()=>{
    const path=`/organizations/${school.id}/join-requests`;
    await call('/me/join-requests',{session:{},expected:401});
+   const childFaculty=await call('/organizations',{method:'POST',data:{code:`F-${tag}`,name:'DEMO khoa con',organizationType:'FACULTY',parentId:school.id},expected:201});
+   // School manager cannot request to join their own school or a managed descendant faculty,
+   // but can still request to join an external organization.
+   await call(path,{method:'POST',data:{reason:'Tự xin vào trường'},expected:409});
+   await call(`/organizations/${childFaculty.id}/join-requests`,{method:'POST',data:{reason:'Xin vào khoa con'},expected:409});
+   await call(`/organizations/${recipient.id}/join-requests`,{method:'POST',data:{reason:'Xin vào đơn vị ngoài'},expected:201});
    const r=await call(path,{method:'POST',session:outside,data:{reason:'Kiểm thử gia nhập'},expected:201});
    await call(path,{method:'POST',session:outside,data:{},expected:409});
    await call(`${path}/${r.id}/respond`,{method:'POST',session:b,data:{accept:true},expected:403});

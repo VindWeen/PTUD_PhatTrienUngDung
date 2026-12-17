@@ -211,6 +211,7 @@
   border-radius: 50%; 
   flex: none; 
 }
+.cal-dot.goal { background: #7c3aed; }
 .cal-dot.scheduled { background: #f59e0b; }
 .cal-dot.completed { background: #10b981; }
 .cal-dot.cancelled { background: #ef4444; }
@@ -458,9 +459,23 @@
   border-radius: 999px;
   text-transform: uppercase;
 }
+.cal-status-chip.goal { background: #ede9fe; color: #6d28d9; }
 .cal-status-chip.scheduled { background: #fef3c7; color: #b45309; }
 .cal-status-chip.completed { background: #dcfce7; color: #15803d; }
 .cal-status-chip.cancelled { background: #fee2e2; color: #b91c1c; }
+
+.cal-event-row.is-goal {
+  border-color: #ddd6fe;
+  background: #faf8ff;
+}
+.dark .cal-event-row.is-goal {
+  border-color: rgba(139, 92, 246, 0.45);
+  background: rgba(109, 40, 217, 0.14);
+}
+.dark .cal-status-chip.goal {
+  background: rgba(139, 92, 246, 0.25);
+  color: #ddd6fe;
+}
 
 .cal-event-actions {
   display: flex;
@@ -488,6 +503,28 @@
   transition: all 0.15s;
 }
 .cal-act-del:hover { background: #fecaca; }
+.cal-act-goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #ede9fe;
+  color: #6d28d9;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+.cal-act-goal:hover { background: #ddd6fe; color: #5b21b6; }
+.dark .cal-act-goal {
+  background: rgba(139, 92, 246, 0.25);
+  color: #ddd6fe;
+}
+.dark .cal-act-goal:hover {
+  background: rgba(139, 92, 246, 0.38);
+  color: #f5f3ff;
+}
 
 .cal-dialog-editor {
   background: #f8fafc;
